@@ -1,7 +1,8 @@
 import { PROJECTS, SERVICES, VENTURES } from '../content/data.js';
 import { html, raw } from '../site/html.js';
 import type { Lang, Localized } from '../site/i18n.js';
-import { icon, media, renderPage, sectionHeading } from '../site/layout.js';
+import { image } from '../content/images.js';
+import { icon, media, picture, renderPage, sectionHeading } from '../site/layout.js';
 
 const TEXT: Localized<{
   title: string;
@@ -15,6 +16,11 @@ const TEXT: Localized<{
   lensAlt: string;
   portraitAlt: string;
   marquee: string[];
+  portalsIndex: string;
+  portalsTitle: string;
+  work: { index: string; name: string; text: string };
+  photo: { index: string; name: string; text: string };
+  viewWork: string;
   selectedIndex: string;
   selectedTitle: string;
   selectedText: string;
@@ -44,22 +50,27 @@ const TEXT: Localized<{
     lensAlt: 'Ndi Brain Webje photographing an event',
     portraitAlt: 'Ndi Brain Webje, graphic designer in Yaoundé, Cameroon',
     marquee: ['Branding', 'Visual identity', 'Editorial design', 'Digital campaigns', 'Events', 'Print'],
-    selectedIndex: '01 — Selected work',
+    portalsIndex: '01 — Work',
+    portalsTitle: 'Two ways I work',
+    work: { index: '01 — Work', name: 'Work', text: 'Projects for institutions, festivals and brands — and every design piece.' },
+    photo: { index: '02 — Photography', name: 'Photography', text: 'Events told through the lens, from galas and ceremonies to fellowship sessions.' },
+    viewWork: 'View the work',
+    selectedIndex: '02 — Selected work',
     selectedTitle: 'Selected work',
     selectedText:
       'From building distinctive brand identities to shaping institutional communication, producing creative campaigns and documenting meaningful moments, I bring ideas to life through design, visual storytelling and creative production.',
     allWork: 'All work',
-    servicesIndex: '02 — Services',
+    servicesIndex: '03 — Services',
     servicesTitle: 'What I do',
     servicesAll: 'Services and enquiries',
-    aboutIndex: '03 — About',
+    aboutIndex: '04 — About',
     aboutStatement: 'Great design should communicate clearly, build identity, solve problems and create lasting value.',
     aboutText:
       'I am Ndi Brain Webje, a Cameroonian graphic designer, visual communicator and creative entrepreneur. My journey began in 2019; today I serve as Lead Graphic Designer at The ICT University while pursuing further studies in Computer Graphics and Web Design.',
     aboutMore: 'More about me',
-    clientsIndex: '04 — Experience',
+    clientsIndex: '05 — Experience',
     clientsTitle: 'Organisations I have worked with',
-    ecoIndex: '05 — Ecosystem',
+    ecoIndex: '06 — Ecosystem',
     ecoTitle: 'One vision',
   },
   fr: {
@@ -75,22 +86,27 @@ const TEXT: Localized<{
     lensAlt: 'Ndi Brain Webje photographiant un événement',
     portraitAlt: 'Ndi Brain Webje, graphiste à Yaoundé, Cameroun',
     marquee: ['Identité de marque', 'Identité visuelle', 'Design éditorial', 'Campagnes digitales', 'Événements', 'Impression'],
-    selectedIndex: '01 — Sélection',
+    portalsIndex: '01 — Travaux',
+    portalsTitle: 'Deux façons de créer',
+    work: { index: '01 — Réalisations', name: 'Réalisations', text: 'Des projets pour institutions, festivals et marques — et chaque pièce de design.' },
+    photo: { index: '02 — Photographie', name: 'Photographie', text: 'Des événements racontés par l’objectif, des galas et cérémonies aux ateliers de la fellowship.' },
+    viewWork: 'Voir le travail',
+    selectedIndex: '02 — Sélection',
     selectedTitle: 'Travaux choisis',
     selectedText:
       'De la création d’identités de marque distinctives à la communication institutionnelle, en passant par les campagnes créatives et les moments forts que je documente, je donne vie aux idées par le design, la narration visuelle et la production créative.',
     allWork: 'Tous les travaux',
-    servicesIndex: '02 — Services',
+    servicesIndex: '03 — Services',
     servicesTitle: 'Ce que je fais',
     servicesAll: 'Services et demandes',
-    aboutIndex: '03 — À propos',
+    aboutIndex: '04 — À propos',
     aboutStatement: 'Un bon design doit communiquer clairement, bâtir une identité, résoudre des problèmes et créer une valeur durable.',
     aboutText:
       'Je suis Ndi Brain Webje, graphiste, communicant visuel et entrepreneur créatif camerounais. Mon parcours a commencé en 2019 ; aujourd’hui je suis graphiste principal à The ICT University tout en poursuivant des études en infographie et design web.',
     aboutMore: 'En savoir plus',
-    clientsIndex: '04 — Expérience',
+    clientsIndex: '05 — Expérience',
     clientsTitle: 'Organisations avec qui j’ai travaillé',
-    ecoIndex: '05 — Écosystème',
+    ecoIndex: '06 — Écosystème',
     ecoTitle: 'Une vision',
   },
 };
@@ -179,6 +195,22 @@ export function renderHome(lang: Lang): string {
 <div class="marquee" aria-hidden="true"><div class="mq">${marquee.map(
     (w, i) => html`<span class="mq-item"><span class="${i % 3 === 2 ? 'accent' : 'outline'}">${w}</span>${icon.star}</span>`,
   )}</div></div>
+
+<section id="portals" class="band-bg sec" aria-labelledby="portals-title">
+  <div class="wide">
+    ${sectionHeading(T.portalsIndex, T.portalsTitle, undefined, 'portals-title')}
+    <div class="grid-2 portals">
+      <a class="portal rv" href="/work">
+        ${picture(image('bold-impact/polo-red'), { sizes: '(max-width: 900px) 50vw, 50vw' })}<div class="shade"></div><span class="view" aria-hidden="true">VIEW</span>
+        <div class="portal-text"><p class="lbl">${T.work.index}</p><p class="portal-name">${T.work.name}</p><p>${T.work.text}</p><p class="lbl accent">${T.viewWork} ↗</p></div>
+      </a>
+      <a class="portal rv" href="/photography">
+        <img class="im" src="/img/lens-03.jpg" alt="" loading="lazy"><div class="shade"></div><span class="view" aria-hidden="true">VIEW</span>
+        <div class="portal-text"><p class="lbl">${T.photo.index}</p><p class="portal-name">${T.photo.name}</p><p>${T.photo.text}</p><p class="lbl accent">${T.viewWork} ↗</p></div>
+      </a>
+    </div>
+  </div>
+</section>
 
 <section class="band-bga sec" aria-labelledby="selected-title">
   <div class="wide">

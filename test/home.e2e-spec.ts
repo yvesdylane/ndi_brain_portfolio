@@ -25,15 +25,18 @@ describe('Home page (e2e)', () => {
     expect(res.text).not.toMatch(/&amp; I print/i);
   });
 
-  it('follows the brief’s order: hero, selected work, five services, about, organisations, ecosystem, contact', async () => {
+  it('follows the order: hero, two ways I work, selected work, five services, about, organisations, ecosystem, contact', async () => {
     const res = await request(app.getHttpServer()).get('/?lang=en').expect(200);
     const at = (s: string) => res.text.indexOf(s);
-    const order = ['id="hero-title"', 'id="selected-title"', 'id="svc-title"', 'id="about-title"', 'id="clients-title"', 'id="eco-title"', 'id="contact-title"'].map(at);
+    const order = ['id="hero-title"', 'id="portals-title"', 'id="selected-title"', 'id="svc-title"', 'id="about-title"', 'id="clients-title"', 'id="eco-title"', 'id="contact-title"'].map(at);
     expect(order.every((x) => x > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(res.text.match(/class="row rv" href="\/work-with-me"/g)).toHaveLength(5);
     expect(res.text).toContain('>Explore My Work');
     expect(res.text).toContain('>Let’s Collaborate<');
+    expect(res.text).toContain('Two ways I work');
+    expect(res.text).toMatch(/class="portal rv" href="\/work"/);
+    expect(res.text).toMatch(/class="portal rv" href="\/photography"/);
   });
 
   it('follows the browser language', async () => {

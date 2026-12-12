@@ -14,6 +14,8 @@ export function sitemapImages(path: string): string[] {
     const images = [project.cover, ...project.gallery];
     return [...new Set(images.map((m) => (m.img ? webImage(m.img).path : m.image)).filter((u): u is string => !!u))];
   }
+  const event = EVENTS.find((e) => path === `/photography/${e.slug}`);
+  if (event) return [...new Set([event.cover, ...event.photos].map((m) => (m.img ? webImage(m.img).path : m.image)).filter((u): u is string => !!u))];
   if (path === '/about') return ['/img/portrait-light.jpg', '/img/portrait-dark.jpg'];
   if (path === '/') return ['/img/lens-07.jpg', '/img/lens-01.jpg', '/img/lens-04.jpg', '/img/graphfix-banner.jpg'];
   return [];

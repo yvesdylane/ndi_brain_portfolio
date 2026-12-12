@@ -339,7 +339,9 @@ export const PIECES: Piece[] = (() => {
 export interface PhotoEvent {
   slug: string;
   title: Localized;
+  /** '' when not known */
   year: string;
+  /** '' when not known */
   place: string;
   /** '' while not confirmed: the date row is then hidden. */
   date: Localized;
@@ -350,10 +352,102 @@ export interface PhotoEvent {
   credits: { role: Localized; name: string }[];
   albumUrl?: string;
   cover: Media;
-  photos: (Media & { moment: string })[];
+  photos: (Media & { moment: string; title?: Localized })[];
+}
+
+/** A client's photographs (lines marked 'photo' in work.ts), each placed in a moment of the event. */
+function photosOf(client: string, moments: Record<string, string>): (Media & { moment: string; title: Localized })[] {
+  const work = clientOf(client);
+  return work.lines
+    .filter((line) => line[3] === 'photo')
+    .map((line, i) => {
+      const moment = moments[line[0]];
+      if (!moment) throw new Error(`No moment for photo "${client}/${line[0]}"`);
+      return { ...workMedia(work, line, i), moment };
+    });
 }
 
 export const EVENTS: PhotoEvent[] = [
+  {
+    slug: 'intellibra-pink-gala-2025',
+    title: { en: 'Intellibra Pink Gala 2025', fr: 'Intellibra Pink Gala 2025' },
+    year: '2025',
+    place: 'Yaoundé',
+    date: { en: '17 October 2025', fr: '17 octobre 2025' },
+    role: { en: 'Event photography and visual design', fr: 'Photographie d’événement et design visuel' },
+    moments: [
+      { key: 'programme', label: { en: 'The programme', fr: 'Le programme' } },
+      { key: 'people', label: { en: 'Guests & team', fr: 'Invités & équipe' } },
+      { key: 'venue', label: { en: 'The venue', fr: 'Le lieu' } },
+    ],
+    summary: {
+      en: 'A breast-cancer awareness gala at the Yaahot Hotel, Yaoundé: the programme, the guests and the team, and the venue I also designed for.',
+      fr: 'Un gala de sensibilisation au cancer du sein au Yaahot Hotel, à Yaoundé : le programme, les invités et l’équipe, et le lieu dont j’ai aussi conçu l’habillage.',
+    },
+    story: {
+      en: [
+        'Photos from the Intellibra Pink Gala, a breast-cancer awareness evening held on 17 October 2025 at the Yaahot Hotel in Yaoundé.',
+        'I also designed the gala’s visuals: the campaign flyers, the sponsor backdrop, badges, roll-ups and T-shirt — some of which appear in these photos.',
+      ],
+      fr: [
+        'Photos de l’Intellibra Pink Gala, une soirée de sensibilisation au cancer du sein organisée le 17 octobre 2025 au Yaahot Hotel, à Yaoundé.',
+        'J’ai aussi conçu les visuels du gala : les flyers de la campagne, le backdrop des partenaires, les badges, les roll-ups et le T-shirt — on en voit certains sur ces photos.',
+      ],
+    },
+    credits: [
+      { role: { en: 'Organiser', fr: 'Organisateur' }, name: 'Anora — Intellibra' },
+      { role: { en: 'Photographer', fr: 'Photographe' }, name: 'Ndi Brain Webje' },
+    ],
+    cover: { ...coverOf('pink-gala', 'dsc09377', '50% 45%'), ratio: 21 / 9 },
+    photos: photosOf('pink-gala', {
+      dsc09373: 'people',
+      dsc08585: 'programme',
+      dsc08896: 'programme',
+      dsc08531: 'people',
+      'whatsapp-image-2026-10-20-at-6-44-39-pm-3': 'venue',
+      dsc08998: 'programme',
+      dsc08733: 'programme',
+      dsc08710: 'venue',
+      dsc08641: 'people',
+      dsc08970: 'programme',
+      dsc09377: 'venue',
+      'whatsapp-image-2026-10-20-at-6-44-34-pm': 'venue',
+      'whatsapp-image-2026-10-20-at-6-44-39-pm-1': 'people',
+    }),
+  },
+  {
+    slug: 'yaje-academy-design-fellowship',
+    title: { en: 'YAJE Academy Graphic Design Fellowship', fr: 'Graphic Design Fellowship de YAJE Academy' },
+    year: '',
+    place: '',
+    date: { en: '', fr: '' },
+    role: { en: 'Creator and lead of the fellowship', fr: 'Créateur et responsable de la fellowship' },
+    moments: [
+      { key: 'sessions', label: { en: 'Sessions', fr: 'Ateliers' } },
+      { key: 'certificates', label: { en: 'Certificates', fr: 'Certificats' } },
+    ],
+    summary: {
+      en: 'The Graphic Design Fellowship I created and led: hands-on sessions on real campaign workflows, and the fellows receiving their certificates.',
+      fr: 'La Graphic Design Fellowship que j’ai créée et dirigée : des ateliers pratiques sur de vrais déroulés de campagne, et la remise des certificats aux fellows.',
+    },
+    story: {
+      en: ['Moments from the Graphic Design Fellowship I created and led at YAJE Academy, with the Langmi Prosper Foundation: hands-on sessions on real campaign workflows, then the fellows receiving their certificates.'],
+      fr: ['Des moments de la Graphic Design Fellowship que j’ai créée et dirigée à YAJE Academy, avec la Langmi Prosper Foundation : des ateliers pratiques sur de vrais déroulés de campagne, puis la remise des certificats aux fellows.'],
+    },
+    credits: [
+      { role: { en: 'Organiser', fr: 'Organisateur' }, name: 'YAJE Academy' },
+      { role: { en: 'Fellowship lead', fr: 'Responsable de la fellowship' }, name: 'Ndi Brain Webje' },
+    ],
+    cover: { ...coverOf('yaje-academy', 'yaje-1'), ratio: 21 / 9 },
+    photos: photosOf('yaje-academy', {
+      'yaje-1': 'sessions',
+      'yaje-7': 'sessions',
+      'yaje-4': 'certificates',
+      'yaje-6': 'sessions',
+      'yaje-3': 'certificates',
+      'yaje-5': 'certificates',
+    }),
+  },
   {
     slug: 'yibs-isest-matriculation',
     title: { en: 'YIBS & ISEST Matriculation', fr: 'Rentrée solennelle YIBS & ISEST' },
@@ -381,7 +475,6 @@ export const EVENTS: PhotoEvent[] = [
       ],
     },
     credits: [
-      { role: { en: 'Photography team', fr: 'Équipe photo' }, name: '[Team members]' },
       { role: { en: 'Organiser', fr: 'Organisateur' }, name: 'YIBS & ISEST' },
       { role: { en: 'Photographer', fr: 'Photographe' }, name: 'Ndi Brain Webje' },
     ],

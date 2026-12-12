@@ -71,11 +71,11 @@ export function renderPhotography(lang: Lang): string {
 <section class="band-bg sec-tight">
   <div class="wide">
     <ul class="events">${EVENTS.map((e, i) => {
-      const meta = `${e.place} · ${e.moments.map((m) => m.label[lang]).join(', ')} · ${T.photos(e.photos.length)}`;
+      const meta = [e.place, e.moments.map((m) => m.label[lang]).join(', '), T.photos(e.photos.length)].filter(Boolean).join(' · ');
       return html`<li class="${i === 0 ? 'featured' : ''}">
         <a class="tile event-tile" href="/photography/${e.slug}" aria-label="${e.title[lang]}, ${meta}">
-          ${media(e.cover, lang)}<div class="shade"></div>
-          <span class="lbl tile-year">${e.year}</span>
+          ${media(e.cover, lang, '', { sizes: i === 0 ? '100vw' : '(max-width: 1040px) 100vw, 50vw' })}<div class="shade"></div>
+          ${e.year ? html`<span class="lbl tile-year">${e.year}</span>` : ''}
           <p class="event-name">${e.title[lang]}</p>
           <div class="det" aria-hidden="true"><p class="det-text">${e.summary[lang]}</p><p class="lbl">${e.role[lang]}</p><p class="lbl accent">${T.open} ↗</p></div>
         </a>

@@ -567,3 +567,15 @@ html[lang="fr"] .hero-h { font-size: clamp(36px, 4.9vw, 72px); }
 .talk { margin-top: 22px; font-weight: 700; font-size: 20px; }
 .talk a { box-shadow: inset 0 -.3em 0 var(--hl); }
 .fld-hint { margin: 0 0 8px; font-size: 14px; color: var(--mu); }
+
+/* Two ways I work: side by side on every screen; compact text on phones. */
+.grid-2.portals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 860px) {
+  .portals { gap: 12px; }
+  .portal-text { left: 14px; right: 14px; bottom: 14px; }
+  .portal-name { font-size: clamp(30px, 8.5vw, 56px); margin: 4px 0; }
+  .portal-text p:not(.lbl):not(.portal-name) { display: none; }
+  .portal-text .lbl { font-size: 10px; letter-spacing: .08em; }
+  .portal-text .lbl.accent { margin-top: 6px; }
+  .portal .view { display: none; }
+}
