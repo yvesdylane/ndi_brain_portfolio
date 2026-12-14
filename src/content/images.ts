@@ -18,6 +18,8 @@ export interface ManagedImage {
   webp: number[];
   /** Tiny blurred preview as a data: URL, shown while the real image loads. */
   preview: string;
+  /** URL folder of the outputs; '/img/work' unless the image was added from the dashboard. */
+  base?: string;
 }
 
 const BY_ID = new Map(IMAGES.map((i) => [i.id, i]));
@@ -38,7 +40,23 @@ export function allImages(): ManagedImage[] {
   return IMAGES;
 }
 
-export const url = (img: ManagedImage, width: number, ext: 'avif' | 'webp') => `/img/work/${img.client}/${img.slug}-${width}.${ext}`;
+export const url = (img: ManagedImage, width: number, ext: 'avif' | 'webp') => `${img.base ?? '/img/work'}/${img.client}/${img.slug}-${width}.${ext}`;
+
+/** Adds an image made at runtime (dashboard uploads), or replaces one with the same id. */
+export function registerImage(img: ManagedImage): void {
+  const at = IMAGES.findIndex((i) => i.id === img.id);
+  if (at >= 0) IMAGES[at] = img;
+  else IMAGES.push(img);
+  BY_ID.set(img.id, img);
+}
+
+export function unregisterImage(id: string): void {
+  const at = IMAGES.findIndex((i) => i.id === id);
+  if (at >= 0) IMAGES.splice(at, 1);
+  BY_ID.delete(id);
+}
+
+export const hasImage = (id: string) => BY_ID.has(id);
 export const srcset = (img: ManagedImage, ext: 'avif' | 'webp') =>
   (ext === 'avif' ? img.widths : img.webp).map((w) => `${url(img, w, ext)} ${w}w`).join(', ');
 
