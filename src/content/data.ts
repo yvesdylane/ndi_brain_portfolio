@@ -617,3 +617,96 @@ export const EXPERIENCE: Role[] = [
     text: { en: 'Committee experience in media and communications.', fr: 'Expérience de comité en médias et communication.' },
   },
 ];
+
+
+/* ---------- Content added from the admin dashboard (see src/admin) ----------
+ * The lists above are built once from work.ts; these functions add to them (and
+ * take away) at runtime, so pages, sitemap, structured data and llms.txt all see
+ * dashboard content with no other change.
+ */
+
+/** Which project shows a client’s images (clients from work.ts; dashboard clients use their own slug). */
+const PROJECT_OF_CLIENT: Record<string, string> = {
+  cicfest: 'cicfest-uk',
+  'ict-university': 'the-ict-university',
+  'bold-impact': 'bold-impact',
+  'canmua-project': 'canmua',
+  'pink-gala': 'intellibra-pink-gala',
+  'logo-projects': 'logo-projects',
+  'yaje-academy': 'yaje-academy',
+};
+const EVENT_OF_CLIENT: Record<string, string> = { 'pink-gala': 'intellibra-pink-gala-2025', 'yaje-academy': 'yaje-academy-design-fellowship' };
+
+export const projectOfClient = (client: string) => PROJECTS.find((p) => p.slug === (PROJECT_OF_CLIENT[client] ?? client));
+
+export interface NewClient {
+  client: string;
+  name: string;
+  year: string;
+  focus: Localized;
+  blurb: Localized;
+}
+
+/** A client added from the dashboard: a work.ts-style entry and a project, shown before the placeholder projects. */
+export function addClient(c: NewClient): void {
+  if (WORK.some((w) => w.client === c.client) || PROJECTS.some((p) => p.slug === c.client)) throw new Error(`Client "${c.client}" already exists`);
+  WORK.push({ client: c.client, name: c.name, year: c.year, lines: [] });
+  const project: Project = {
+    slug: c.client,
+    title: c.name,
+    year: c.year,
+    disciplines: c.focus,
+    blurb: c.blurb,
+    client: c.name,
+    role: { en: 'Graphic designer', fr: 'Graphiste' },
+    years: { en: c.year || '—', fr: c.year || '—' },
+    deliverables: { en: [], fr: [] },
+    overview: c.blurb,
+    cover: { ratio: 16 / 10, tone: tone(PROJECTS.length) },
+    gallery: [],
+  };
+  const firstPlaceholder = PROJECTS.findIndex((p) => !p.cover.img && !p.cover.image && p.gallery.every((m) => !m.img));
+  const placeholders = ['ict4africa', 'b-graphfix', 'other-creative-projects'];
+  const at = PROJECTS.findIndex((p) => placeholders.includes(p.slug));
+  PROJECTS.splice(at >= 0 ? at : firstPlaceholder >= 0 ? firstPlaceholder : PROJECTS.length, 0, project);
+}
+
+export function removeClient(client: string): void {
+  const w = WORK.findIndex((x) => x.client === client);
+  if (w >= 0) WORK.splice(w, 1);
+  const p = PROJECTS.findIndex((x) => x.slug === client);
+  if (p >= 0) PROJECTS.splice(p, 1);
+}
+
+/** A ready image added to a client: its project gallery, Every piece (designs) or its photography event (photos). */
+export function addWorkLine(client: string, line: WorkLine): void {
+  const work = clientOf(client);
+  if (!work.lines.some((l) => l[0] === line[0])) work.lines.push(line);
+  const media = workMedia(work, line, work.lines.length);
+  const project = projectOfClient(client);
+  if (project) {
+    project.gallery = project.gallery.filter((m) => m.img !== media.img);
+    project.gallery.unshift(media);
+    if (!project.cover.img && !project.cover.image) project.cover = { ...media, ratio: 16 / 10 };
+  }
+  if (line[3] === 'photo') {
+    const event = EVENTS.find((e) => e.slug === EVENT_OF_CLIENT[client]);
+    if (event && !event.photos.some((m) => m.img === media.img)) event.photos.unshift({ ...media, moment: event.moments[0].key });
+  } else if (!PIECES.some((x) => x.img === media.img)) {
+    PIECES.unshift({ ...media, slug: `${work.client}-${line[0]}`, title: { en: `${work.name} — ${line[1]}`, fr: `${work.name} — ${line[2]}` }, category: line[3] as CategoryKey, client: work.name, year: line[4] ?? work.year });
+  }
+}
+
+export function removeWorkLine(client: string, slug: string): void {
+  const id = `${client}/${slug}`;
+  const work = WORK.find((w) => w.client === client);
+  if (work) work.lines = work.lines.filter((l) => l[0] !== slug);
+  const project = projectOfClient(client);
+  if (project) {
+    project.gallery = project.gallery.filter((m) => m.img !== id);
+    if (project.cover.img === id) project.cover = project.gallery[0] ? { ...project.gallery[0], ratio: 16 / 10 } : { ratio: 16 / 10, tone: tone(0) };
+  }
+  for (const e of EVENTS) e.photos = e.photos.filter((m) => m.img !== id);
+  const at = PIECES.findIndex((x) => x.img === id);
+  if (at >= 0) PIECES.splice(at, 1);
+}
