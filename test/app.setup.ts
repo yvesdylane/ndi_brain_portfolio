@@ -9,10 +9,12 @@ import { configureApp } from '../src/app.configure.js';
 
 /**
  * Boots the whole app, as `main.ts` does, for end-to-end tests. Mail goes to an
- * in-memory mailbox and enquiries to a temporary file, never anywhere real.
+ * in-memory mailbox, and enquiries and dashboard content to a temporary
+ * folder, never anywhere real.
  */
-export async function bootApp(mailbox = new InMemoryMailTransport()): Promise<NestExpressApplication> {
-  process.env.ENQUIRIES_FILE = join(mkdtempSync(join(tmpdir(), 'enquiries-')), 'enquiries.jsonl');
+export async function bootApp(mailbox = new InMemoryMailTransport(), dataDir = mkdtempSync(join(tmpdir(), 'nbw-data-'))): Promise<NestExpressApplication> {
+  process.env.DATA_DIR = dataDir;
+  process.env.ENQUIRIES_FILE = join(dataDir, 'enquiries.jsonl');
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(MailTransport).useValue(mailbox).compile();
   const app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: false }));
   await app.init();

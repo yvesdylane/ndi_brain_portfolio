@@ -3,6 +3,13 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { configureApp } from './app.configure.js';
 import { AppModule, ObserveInstrument } from './app.module.js';
 
+// Local settings from .env when present (see .env.example); the server uses /etc/ndibrain.env.
+try {
+  process.loadEnvFile();
+} catch {
+  /* no .env file */
+}
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     instrument: ObserveInstrument,

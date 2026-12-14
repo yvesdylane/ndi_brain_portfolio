@@ -59,6 +59,8 @@ extra="$(grep -vE '^(NODE_ENV|PORT|HOST|SITE_URL)=' /etc/$SERVICE.env 2>/dev/nul
   echo "HOST=127.0.0.1"
   echo "SITE_URL=https://$DOMAIN"
   [[ -n "$extra" ]] && echo "$extra"
+  # Admins of the dashboard (/admin/email?action=login); edit the list in this file.
+  grep -q '^ADMIN_EMAILS=' <<<"$extra" || echo "ADMIN_EMAILS=yvesdylane24@gmail.com,ndibrain22@gmail.com"
 } > /etc/$SERVICE.env
 chmod 600 /etc/$SERVICE.env
 cat > /etc/systemd/system/$SERVICE.service <<EOF
@@ -94,6 +96,8 @@ step "nginx site for $DOMAIN"
 if [[ -f "$SITE" ]] && grep -q 'managed by Certbot' "$SITE"; then
   # HTTPS already set up by an earlier run: keep certbot's file, only make sure the port is current.
   sed -i -E "s#proxy_pass http://127\.0\.0\.1:[0-9]+;#proxy_pass http://127.0.0.1:$PORT;#" "$SITE"
+  # Dashboard image uploads need more than nginx's default 1 MB.
+  sed -i -E "s#client_max_body_size [0-9]+m;#client_max_body_size 400m;#" "$SITE"
 else
   cat > "$SITE" <<EOF
 # NDI BRAIN WEBJE portfolio — written by deploy/setup.sh
@@ -102,7 +106,8 @@ server {
     listen [::]:80;
     server_name $DOMAIN;
 
-    client_max_body_size 1m;
+    # Dashboard image uploads (the public enquiry form is limited by the app itself).
+    client_max_body_size 400m;
 
     location / {
         proxy_pass http://127.0.0.1:$PORT;
