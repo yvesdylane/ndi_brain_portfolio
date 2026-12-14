@@ -45,6 +45,16 @@ Original images are far too heavy for the web (and the repo is public), so they 
 
 Pages then serve the right size for each screen (`<picture>`, `srcset`), show the blurred preview instantly, reserve the space so nothing jumps, and load the 2048 px version only in the full-screen viewer.
 
+## Admin dashboard
+
+Sign in at `/admin/email?action=login` (or `/admin/<your admin email>?action=login`, which fills in the email). Every other `/admin` address answers 404, and search engines are told to stay out.
+
+- **Admins** are the emails in `ADMIN_EMAILS` (`/etc/ndibrain.env` on the server, `.env` locally; see `.env.example`). Their first password is `admin` (`ADMIN_DEFAULT_PASSWORD`), and the dashboard stays locked until they choose their own, because the default is public in this repo. Passwords are stored as scrypt hashes in `data/admins.json`; sessions last 8 hours and end when the password changes; repeated wrong passwords are slowed down.
+- **Add images** to any client: they are processed in the background into the same AVIF/WebP sizes as the rest of the site and appear in the client's project, in "Every piece" (designs) or on the client's photography event (photos).
+- **Add clients**: each gets a project page on `/work`, before the projects still waiting for images.
+- Everything added lives in `data/` on the server (originals, web versions, `content.json`), which git ignores, so deployments never touch it. **Back up `data/`**: it is the only copy of what was added from the dashboard.
+
+
 ## Deploying
 
 The site runs on our Ubuntu server, which also hosts two Python apps behind nginx. The portfolio is a third nginx site; the domain ndibrainwebje.com is registered on Vercel and only points to the server.

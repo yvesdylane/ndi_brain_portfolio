@@ -1,0 +1,48 @@
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { isAdminEmail } from './admin.config.js';
+import { sameOrigin } from './admin.guard.js';
+import { renderLogin } from './admin.view.js';
+import { AdminsService } from './admins.service.js';
+
+const HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/**
+ * Sign-in at /admin/email?action=login, or /admin/<admin email>?action=login
+ * (email filled in). Any other /admin/... address is a plain 404.
+ * Registered last, so /admin/password and the dashboard routes match first.
+ */
+@Controller('admin')
+export class LoginController {
+  constructor(private readonly admins: AdminsService) {}
+
+  @Post('login')
+  async login(@Req() req: Request, @Res() res: Response, @Body() body: Record<string, unknown>) {
+    if (!sameOrigin(req)) throw new ForbiddenException();
+    const email = str(body.email).trim().toLowerCase().slice(0, 200);
+    const keys = [`ip:${req.ip}`, `email:${email}`];
+    if (keys.some((k) => this.admins.isLimited(k))) {
+      return res.status(429).set(HEADERS).send(renderLogin(email, 'Too many attempts. Wait a quarter of an hour and try again.'));
+    }
+    const session = await this.admins.signIn(email, str(body.password), keys);
+    if (!session) return res.status(401).set(HEADERS).send(renderLogin(email, 'That email and password do not match an admin account.'));
+    res.setHeader('Set-Cookie', this.admins.cookie(session, req.secure));
+    res.redirect(303, session.mustChange ? '/admin/password' : '/admin?done=welcome');
+  }
+
+  @Post('logout')
+  logout(@Req() req: Request, @Res() res: Response) {
+    if (!sameOrigin(req)) throw new ForbiddenException();
+    res.setHeader('Set-Cookie', this.admins.clearCookie(req.secure));
+    res.redirect(303, '/');
+  }
+
+  @Get(':who')
+  page(@Req() req: Request, @Res() res: Response, @Param('who') who: string, @Query('action') action?: string) {
+    const prefilled = who.toLowerCase();
+    if (action !== 'login' || (prefilled !== 'email' && !isAdminEmail(prefilled))) throw new NotFoundException();
+    if (this.admins.session(req.headers.cookie)) return res.redirect(303, '/admin');
+    res.set(HEADERS).send(renderLogin(prefilled === 'email' ? '' : prefilled));
+  }
+}

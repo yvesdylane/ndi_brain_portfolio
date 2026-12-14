@@ -44,10 +44,10 @@ export class SeoController {
   robots(): string {
     return [
       '# Search engines and AI assistants are welcome to read and cite this site.',
-      ...CRAWLERS.flatMap((bot) => [`User-agent: ${bot}`, 'Allow: /', 'Disallow: /*?sent=', '']),
+      ...CRAWLERS.flatMap((bot) => [`User-agent: ${bot}`, 'Allow: /', 'Disallow: /*?sent=', 'Disallow: /admin', '']),
       'User-agent: *',
       'Allow: /',
-      'Disallow: /*?sent=',
+      'Disallow: /*?sent=', 'Disallow: /admin',
       '',
       `Sitemap: ${siteUrl()}/sitemap.xml`,
       '',

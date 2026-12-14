@@ -1,0 +1,182 @@
+import { existsSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import sharp from 'sharp';
+import request from 'supertest';
+import { ContentService } from '../src/admin/content.service.js';
+import { bootApp } from './app.setup.js';
+
+const YVES = 'yvesdylane24@gmail.com';
+const NDI = 'ndibrain22@gmail.com';
+const NEW_PASSWORD = 'Brand-Design-Print-26';
+
+/** A small test image: a design (flat colours with text-like stripes). */
+const png = (w = 1400, h = 1000, color = '#fcdd17') =>
+  sharp({ create: { width: w, height: h, channels: 3, background: color } })
+    .composite([{ input: Buffer.from(`<svg width="${w}" height="${h}"><rect x="100" y="100" width="${w - 200}" height="60" fill="#111"/></svg>`) }])
+    .png()
+    .toBuffer();
+
+const cookieOf = (res: request.Response) => String(([] as string[]).concat(res.headers['set-cookie'] ?? [])[0] ?? '').split(';')[0];
+
+describe('Admin dashboard (e2e)', () => {
+  let app: NestExpressApplication;
+  let dataDir: string;
+  let session = '';
+  const server = () => app.getHttpServer();
+
+  beforeAll(async () => {
+    process.env.ADMIN_EMAILS = `${YVES}, ${NDI}`;
+    dataDir = mkdtempSync(join(tmpdir(), 'nbw-admin-'));
+    app = await bootApp(undefined, dataDir);
+  });
+
+  afterAll(async () => {
+    await app.get(ContentService).idle();
+    await app.close();
+  });
+
+  describe('sign-in page', () => {
+    it('is only at /admin/email?action=login or /admin/<admin email>?action=login', async () => {
+      const blank = await request(server()).get('/admin/email?action=login').expect(200);
+      expect(blank.text).toContain('Admin sign-in');
+      expect(blank.text).toContain('name="email" value=""');
+      expect(blank.headers['x-robots-tag']).toContain('noindex');
+      const filled = await request(server()).get(`/admin/${NDI}?action=login`).expect(200);
+      expect(filled.text).toContain(`name="email" value="${NDI}"`);
+      await request(server()).get('/admin/email').expect(404);
+      await request(server()).get('/admin/someone@example.com?action=login').expect(404);
+      await request(server()).get('/admin').expect(404);
+      await request(server()).get('/admin/password').expect(404);
+    });
+
+    it('refuses wrong passwords and non-admin emails', async () => {
+      await request(server()).post('/admin/login').type('form').send({ email: YVES, password: 'nope' }).expect(401);
+      const other = await request(server()).post('/admin/login').type('form').send({ email: 'someone@example.com', password: 'admin' }).expect(401);
+      expect(other.text).toContain('do not match an admin account');
+      expect(other.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('refuses forms posted from another site', async () => {
+      await request(server()).post('/admin/login').set('Origin', 'https://evil.example').type('form').send({ email: YVES, password: 'admin' }).expect(403);
+    });
+
+    it('slows down repeated failures', async () => {
+      const email = 'brute@example.com';
+      for (let i = 0; i < 8; i++) await request(server()).post('/admin/login').type('form').send({ email, password: `x${i}` }).expect(401);
+      await request(server()).post('/admin/login').type('form').send({ email, password: 'x' }).expect(429);
+    });
+  });
+
+  describe('change-password page', () => {
+    it('makes an admin on the default password choose a new one first', async () => {
+      const res = await request(server()).post('/admin/login').type('form').send({ email: YVES.toUpperCase(), password: 'admin' }).expect(303).expect('Location', '/admin/password');
+      session = cookieOf(res);
+      expect(String(res.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Strict/);
+      await request(server()).get('/admin').set('Cookie', session).expect(303).expect('Location', '/admin/password');
+      const page = await request(server()).get('/admin/password').set('Cookie', session).expect(200);
+      expect(page.text).toContain('Choose your password');
+    });
+
+    it('rejects weak, mismatched or wrong passwords', async () => {
+      const post = (body: object) => request(server()).post('/admin/password').set('Cookie', session).type('form').send(body);
+      expect((await post({ current: 'admin', next: 'admin', confirm: 'admin' }).expect(400)).text).toContain('at least 8');
+      expect((await post({ current: 'admin', next: 'adminadmin', confirm: 'adminadmin2' }).expect(400)).text).toContain('not the same');
+      expect((await post({ current: 'wrong', next: NEW_PASSWORD, confirm: NEW_PASSWORD }).expect(400)).text).toContain('current password is not right');
+    });
+
+    it('saves the new password, ends old sessions, and opens the dashboard', async () => {
+      const res = await request(server()).post('/admin/password').set('Cookie', session).type('form').send({ current: 'admin', next: NEW_PASSWORD, confirm: NEW_PASSWORD }).expect(303).expect('Location', '/admin?done=password');
+      const old = session;
+      session = cookieOf(res);
+      await request(server()).get('/admin').set('Cookie', old).expect(404);
+      await request(server()).post('/admin/login').type('form').send({ email: YVES, password: 'admin' }).expect(401);
+      const login = await request(server()).post('/admin/login').type('form').send({ email: YVES, password: NEW_PASSWORD }).expect(303).expect('Location', '/admin?done=welcome');
+      session = cookieOf(login);
+      const dash = await request(server()).get('/admin?done=welcome').set('Cookie', session).expect(200);
+      expect(dash.text).toContain('Add images');
+      expect(dash.text).toContain(YVES);
+      // The other admin still has to choose their own password.
+      await request(server()).post('/admin/login').type('form').send({ email: NDI, password: 'admin' }).expect(303).expect('Location', '/admin/password');
+    });
+  });
+
+  describe('dashboard page', () => {
+    it('adds a client, which gets its own project page', async () => {
+      await request(server()).post('/admin/clients').set('Cookie', session).type('form').send({ name: 'Afrik Fest', year: '2026', focusEn: 'Event Branding', focusFr: 'Identité d’événement', blurbEn: 'Branding for a festival.', blurbFr: 'Identité d’un festival.' }).expect(303);
+      const page = await request(server()).get('/work/afrik-fest?lang=en').expect(200);
+      expect(page.text).toContain('Afrik Fest');
+      const dup = await request(server()).post('/admin/clients').set('Cookie', session).type('form').send({ name: 'Afrik Fest' }).expect(400);
+      expect(dup.text).toContain('already exists');
+    });
+
+    it('uploads images, processes them in the background and publishes them', async () => {
+      await request(server()).post('/admin/images').set('Cookie', session).field('client', 'afrik-fest').field('category', 'social').field('en', 'Festival poster').field('fr', 'Affiche du festival').field('year', '2026').attach('files', await png(), 'poster.png').expect(303).expect('Location', '/admin?done=uploaded');
+      const processing = await request(server()).get('/admin').set('Cookie', session).expect(200);
+      expect(processing.text).toMatch(/status (processing|ready)/);
+      await app.get(ContentService).idle();
+
+      const project = await request(server()).get('/work/afrik-fest?lang=en').expect(200);
+      expect(project.text).toContain('/img/uploads/afrik-fest/festival-poster-640.avif 640w');
+      expect(project.text).toContain('alt="Design by Ndi Brain Webje for Afrik Fest (2026): Festival poster"');
+      const img = await request(server()).get('/img/uploads/afrik-fest/festival-poster-1280.avif').expect(200);
+      expect(img.headers['content-type']).toBe('image/avif');
+      const work = await request(server()).get('/work?lang=fr').expect(200);
+      expect(work.text).toContain('Afrik Fest — Affiche du festival');
+      const sitemap = await request(server()).get('/sitemap.xml').expect(200);
+      expect(sitemap.text).toContain('/img/uploads/afrik-fest/festival-poster-1280.webp');
+    });
+
+    it('puts photographs of a client with an event on the Photography side', async () => {
+      await request(server()).post('/admin/images').set('Cookie', session).field('client', 'pink-gala').field('category', 'photo').field('en', 'Cutting the cake').attach('files', await png(1600, 1067, '#e75480'), 'IMG_0001.jpg').expect(303);
+      await app.get(ContentService).idle();
+      const gala = await request(server()).get('/photography/intellibra-pink-gala-2025?lang=en').expect(200);
+      expect(gala.text).toContain('/img/uploads/pink-gala/cutting-the-cake-640.avif');
+      expect(gala.text).toContain('Photo by Ndi Brain Webje at the Intellibra Pink Gala 2025, Yaoundé: Cutting the cake');
+      const work = await request(server()).get('/work?lang=en').expect(200);
+      expect(work.text).not.toContain('Cutting the cake');
+    });
+
+    it('refuses files that are not images', async () => {
+      const res = await request(server()).post('/admin/images').set('Cookie', session).field('client', 'afrik-fest').field('category', 'social').attach('files', Buffer.from('hello'), { filename: 'notes.txt', contentType: 'text/plain' }).expect(400);
+      expect(res.text).toContain('not a JPEG, PNG, WebP, TIFF or AVIF image');
+    });
+
+    it('deletes an uploaded image from the site and the server', async () => {
+      await request(server()).post('/admin/images/afrik-fest/festival-poster/delete').set('Cookie', session).expect(303).expect('Location', '/admin?done=deleted');
+      const project = await request(server()).get('/work/afrik-fest?lang=en').expect(200);
+      expect(project.text).not.toContain('festival-poster');
+      expect(existsSync(join(dataDir, 'img', 'afrik-fest', 'festival-poster-640.avif'))).toBe(false);
+      await request(server()).get('/img/uploads/afrik-fest/festival-poster-640.avif').expect(404);
+    });
+
+    it('keeps everything after a restart', async () => {
+      const again = await bootApp(undefined, dataDir);
+      try {
+        await request(again.getHttpServer()).get('/work/afrik-fest').expect(200);
+        const gala = await request(again.getHttpServer()).get('/photography/intellibra-pink-gala-2025?lang=en').expect(200);
+        expect(gala.text).toContain('cutting-the-cake-640.avif');
+        await request(again.getHttpServer()).post('/admin/login').type('form').send({ email: YVES, password: NEW_PASSWORD }).expect(303);
+      } finally {
+        await again.close();
+      }
+    });
+
+    it('removes an empty client added from the dashboard, and only those', async () => {
+      await request(server()).post('/admin/clients/cicfest/delete').set('Cookie', session).expect(400);
+      await request(server()).post('/admin/clients/afrik-fest/delete').set('Cookie', session).expect(303);
+      await request(server()).get('/work/afrik-fest').expect(404);
+    });
+
+    it('signs out', async () => {
+      await request(server()).post('/admin/logout').set('Cookie', session).expect(303).expect('Location', '/');
+    });
+
+    it('keeps /admin out of search engines', async () => {
+      const robots = await request(server()).get('/robots.txt').expect(200);
+      expect(robots.text).toContain('Disallow: /admin');
+    });
+  });
+});
