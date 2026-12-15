@@ -224,9 +224,16 @@ function footer(lang: Lang): SafeHtml {
 </footer>`;
 }
 
+/**
+ * The only inline script: sets the theme before first paint (no flash). The
+ * Content-Security-Policy allows exactly this text by its hash (security-headers.ts).
+ */
+export const THEME_SCRIPT =
+  "(function(){try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='light'}})();";
+
 /** Runs before first paint so the page never flashes the wrong theme. */
 const THEME_BOOT = raw(
-  `<script>(function(){try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='light'}})();</script>`,
+  `<script>${THEME_SCRIPT}</script>`,
 );
 
 export function renderPage(o: PageOptions): string {
