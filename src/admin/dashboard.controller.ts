@@ -42,7 +42,7 @@ export class DashboardController {
 
   @Post('images')
   @UseInterceptors(FilesInterceptor('files', 30, { dest: tmpdir(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 } }))
-  async upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form, @UploadedFiles() files: UploadedFile[] = []) {
+  async upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form = {}, @UploadedFiles() files: UploadedFile[] = []) {
     const meta = { en: line(body.en), fr: line(body.fr), category: line(body.category), year: line(body.year) };
     const r = await this.content.addImages(line(body.client), files, meta, req.admin!.email);
     if (r.errors.length) return this.show(req, res, r.added ? 200 : 400, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: line(body.client) } });
@@ -57,7 +57,7 @@ export class DashboardController {
   }
 
   @Post('clients')
-  addClient(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form) {
+  addClient(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form = {}) {
     const input = { name: line(body.name), year: line(body.year), focusEn: line(body.focusEn), focusFr: line(body.focusFr), blurbEn: lines(body.blurbEn), blurbFr: lines(body.blurbFr) };
     const r = this.content.addClient(input, req.admin!.email);
     if (!r.ok) return this.show(req, res, 400, { error: r.error, form: { ...input, cyear: input.year, year: '' } });

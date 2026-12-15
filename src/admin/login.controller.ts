@@ -22,7 +22,7 @@ export class LoginController {
 
   @Post('login')
   @Throttle({ default: LIMITS.signIn })
-  async login(@Req() req: Request, @Res() res: Response, @Body() body: Record<string, unknown>) {
+  async login(@Req() req: Request, @Res() res: Response, @Body() body: Record<string, unknown> = {}) {
     if (!sameOrigin(req)) throw new ForbiddenException();
     const email = line(body.email).toLowerCase().slice(0, 200);
     const keys = [`ip:${req.ip}`, `email:${email}`];

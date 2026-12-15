@@ -23,7 +23,7 @@ export class PasswordController {
   }
 
   @Post()
-  async change(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Record<string, unknown>) {
+  async change(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Record<string, unknown> = {}) {
     const { email } = req.admin!;
     const error = await this.admins.changePassword(email, raw(body.current), raw(body.next), raw(body.confirm));
     if (error) return res.status(400).set(HEADERS).send(renderPassword(email, req.admin!.mustChange, error));
