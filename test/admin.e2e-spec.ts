@@ -47,9 +47,19 @@ describe('Admin dashboard (e2e)', () => {
       const filled = await request(server()).get(`/admin/${NDI}?action=login`).expect(200);
       expect(filled.text).toContain(`name="email" value="${NDI}"`);
       await request(server()).get('/admin/email').expect(404);
-      await request(server()).get('/admin/someone@example.com?action=login').expect(404);
+      await request(server()).get('/admin/not-an-email?action=login').expect(404);
       await request(server()).get('/admin').expect(404);
       await request(server()).get('/admin/password').expect(404);
+    });
+
+    it('looks the same for admin and non-admin emails, so it reveals no admins', async () => {
+      const admin = await request(server()).get(`/admin/${NDI}?action=login`).expect(200);
+      const other = await request(server()).get('/admin/someone@example.com?action=login').expect(200);
+      expect(other.text.replace('someone@example.com', NDI)).toBe(admin.text);
+      // Wrong password for an admin and any password for a non-admin: same status, same page.
+      const a = await request(server()).post('/admin/login').type('form').send({ email: NDI, password: 'wrong-one' }).expect(401);
+      const b = await request(server()).post('/admin/login').type('form').send({ email: 'someone@example.com', password: 'wrong-one' }).expect(401);
+      expect(b.text.replace('someone@example.com', NDI)).toBe(a.text);
     });
 
     it('refuses wrong passwords and non-admin emails', async () => {

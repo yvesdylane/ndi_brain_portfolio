@@ -1,15 +1,16 @@
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { isAdminEmail } from './admin.config.js';
 import { sameOrigin } from './admin.guard.js';
 import { renderLogin } from './admin.view.js';
 import { AdminsService } from './admins.service.js';
 
 const HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+/** A plausible email address (same rule as the enquiry form). */
+const EMAIL = /^[^\s@/]{1,64}@[^\s@/]{1,190}\.[^\s@/]{2,24}$/;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /**
- * Sign-in at /admin/email?action=login, or /admin/<admin email>?action=login
+ * Sign-in at /admin/email?action=login, or /admin/<email>?action=login
  * (email filled in). Any other /admin/... address is a plain 404.
  * Registered last, so /admin/password and the dashboard routes match first.
  */
@@ -38,10 +39,14 @@ export class LoginController {
     res.redirect(303, '/');
   }
 
+  /**
+   * The same page for every well-formed email, admin or not, so the address
+   * never reveals who the admins are; only the password check decides.
+   */
   @Get(':who')
   page(@Req() req: Request, @Res() res: Response, @Param('who') who: string, @Query('action') action?: string) {
-    const prefilled = who.toLowerCase();
-    if (action !== 'login' || (prefilled !== 'email' && !isAdminEmail(prefilled))) throw new NotFoundException();
+    const prefilled = who.trim().toLowerCase();
+    if (action !== 'login' || (prefilled !== 'email' && !EMAIL.test(prefilled))) throw new NotFoundException();
     if (this.admins.session(req.headers.cookie)) return res.redirect(303, '/admin');
     res.set(HEADERS).send(renderLogin(prefilled === 'email' ? '' : prefilled));
   }
