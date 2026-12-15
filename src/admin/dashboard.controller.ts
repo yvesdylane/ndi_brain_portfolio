@@ -1,10 +1,11 @@
 import { tmpdir } from 'node:os';
-import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UploadedFiles, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { AdminGuard, type AdminRequest } from './admin.guard.js';
 import { renderDashboard } from './admin.view.js';
 import { ContentService, MAX_UPLOAD_MB } from './content.service.js';
+import { MustChangePasswordFilter } from './must-change.filter.js';
 
 type Form = Record<string, string | undefined>;
 /** What multer gives for each uploaded file (disk storage). */
@@ -19,11 +20,11 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 /** The dashboard: add images and clients. Signed-in admins only (404 for anyone else). */
 @Controller('admin')
 @UseGuards(AdminGuard)
+@UseFilters(MustChangePasswordFilter)
 export class DashboardController {
   constructor(private readonly content: ContentService) {}
 
   private show(req: AdminRequest, res: Response, status: number, extra: { done?: string; error?: string; form?: Record<string, string> } = {}) {
-    if (req.admin!.mustChange) return res.redirect(303, '/admin/password');
     res
       .status(status)
       .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' })
@@ -39,7 +40,6 @@ export class DashboardController {
   @Post('images')
   @UseInterceptors(FilesInterceptor('files', 30, { dest: tmpdir(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 } }))
   upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form, @UploadedFiles() files: UploadedFile[] = []) {
-    if (req.admin!.mustChange) return res.redirect(303, '/admin/password');
     const meta = { en: str(body.en), fr: str(body.fr), category: str(body.category), year: str(body.year) };
     const r = this.content.addImages(str(body.client), files, meta, req.admin!.email);
     if (r.errors.length) return this.show(req, res, r.added ? 200 : 400, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: str(body.client) } });

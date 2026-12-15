@@ -14,6 +14,8 @@ export interface Session {
   email: string;
   /** Must choose a new password before using the dashboard. */
   mustChange: boolean;
+  /** Random id of this session, so it can be revoked on sign-out. */
+  id?: string;
 }
 
 const COOKIE = 'nbw_admin';
@@ -109,8 +111,32 @@ export class AdminsService {
     return null;
   }
 
+  private get revokedFile() {
+    return join(dataDir(), 'revoked-sessions.json');
+  }
+
+  /** Revoked session ids, with when each would have expired anyway (then it is forgotten). */
+  private revoked(): Record<string, number> {
+    try {
+      return JSON.parse(readFileSync(this.revokedFile, 'utf8')) as Record<string, number>;
+    } catch {
+      return {};
+    }
+  }
+
+  /** Ends a session on the server: its cookie stops working everywhere, even if copied. */
+  revoke(id: string, expires: number): void {
+    const now = Date.now();
+    const list = Object.fromEntries(Object.entries(this.revoked()).filter(([, x]) => x > now));
+    list[id] = expires;
+    mkdirSync(dataDir(), { recursive: true });
+    writeFileSync(this.revokedFile, JSON.stringify(list), { mode: 0o600 });
+  }
+
   cookie(session: Session, secure: boolean): string {
-    const body = Buffer.from(JSON.stringify({ e: session.email, v: this.version(session.email), x: Date.now() + SESSION_HOURS * 3600_000 })).toString('base64url');
+    const body = Buffer.from(
+      JSON.stringify({ e: session.email, v: this.version(session.email), s: randomBytes(16).toString('base64url'), x: Date.now() + SESSION_HOURS * 3600_000 }),
+    ).toString('base64url');
     const sig = createHmac('sha256', this.secret()).update(body).digest('base64url');
     return `${COOKIE}=${body}.${sig}; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=${SESSION_HOURS * 3600}${secure ? '; Secure' : ''}`;
   }
@@ -121,6 +147,16 @@ export class AdminsService {
 
   /** The signed-in admin from the request's cookies, or null. */
   session(cookieHeader: string | undefined): Session | null {
+    return this.read(cookieHeader)?.session ?? null;
+  }
+
+  /** Signs out: revokes the session in the cookie, if any. */
+  signOut(cookieHeader: string | undefined): void {
+    const found = this.read(cookieHeader);
+    if (found?.session.id) this.revoke(found.session.id, found.expires);
+  }
+
+  private read(cookieHeader: string | undefined): { session: Session; expires: number } | null {
     const raw = (cookieHeader ?? '')
       .split(';')
       .map((c) => c.trim())
@@ -133,9 +169,10 @@ export class AdminsService {
     const given = Buffer.from(sig, 'base64url');
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
     try {
-      const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { e: string; v: string; x: number };
-      if (data.x < Date.now() || !isAdminEmail(data.e) || data.v !== this.version(data.e)) return null;
-      return { email: data.e, mustChange: data.v === 'default' };
+      const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { e: string; v: string; s: string; x: number };
+      if (typeof data.e !== 'string' || typeof data.s !== 'string' || typeof data.x !== 'number') return null;
+      if (data.x < Date.now() || !isAdminEmail(data.e) || data.v !== this.version(data.e) || data.s in this.revoked()) return null;
+      return { session: { email: data.e, mustChange: data.v === 'default', id: data.s }, expires: data.x };
     } catch {
       return null;
     }

@@ -90,6 +90,18 @@ describe('Admin dashboard (e2e)', () => {
       expect(page.text).toContain('Choose your password');
     });
 
+    it('lets a default-password session do nothing but change the password', async () => {
+      for (const [path, body] of [
+        ['/admin/clients', { name: 'Sneaky' }],
+        ['/admin/clients/cicfest/delete', {}],
+        ['/admin/images/cicfest/10-days/delete', {}],
+        ['/admin/images', { client: 'cicfest', category: 'social' }],
+      ] as const) {
+        await request(server()).post(path).set('Cookie', session).type('form').send(body).expect(403);
+      }
+      await request(server()).get('/work/sneaky').expect(404);
+    });
+
     it('rejects weak, mismatched or wrong passwords', async () => {
       const post = (body: object) => request(server()).post('/admin/password').set('Cookie', session).type('form').send(body);
       expect((await post({ current: 'admin', next: 'admin', confirm: 'admin' }).expect(400)).text).toContain('at least 8');
@@ -180,8 +192,28 @@ describe('Admin dashboard (e2e)', () => {
       await request(server()).get('/work/afrik-fest').expect(404);
     });
 
-    it('signs out', async () => {
+    it('signs out for real: the old cookie stops working, even after a restart', async () => {
       await request(server()).post('/admin/logout').set('Cookie', session).expect(303).expect('Location', '/');
+      await request(server()).get('/admin').set('Cookie', session).expect(404);
+      await request(server()).post('/admin/clients').set('Cookie', session).type('form').send({ name: 'After logout' }).expect(404);
+      const again = await bootApp(undefined, dataDir);
+      try {
+        await request(again.getHttpServer()).get('/admin').set('Cookie', session).expect(404);
+      } finally {
+        await again.close();
+      }
+    });
+
+    it('refuses forged or tampered session cookies', async () => {
+      const login = await request(server()).post('/admin/login').type('form').send({ email: YVES, password: NEW_PASSWORD }).expect(303);
+      const good = cookieOf(login);
+      const [name, value] = good.split('=');
+      const [body, sig] = value.split('.');
+      const forged = Buffer.from(JSON.stringify({ e: NDI, v: 'x', s: 'y', x: Date.now() + 1e7 })).toString('base64url');
+      for (const bad of [`${name}=${forged}.${sig}`, `${name}=${body}.${sig.slice(0, -2)}AA`, `${name}=${body}`, `${name}=garbage`]) {
+        await request(server()).get('/admin').set('Cookie', bad).expect(404);
+      }
+      await request(server()).get('/admin').set('Cookie', good).expect(200);
     });
 
     it('keeps /admin out of search engines', async () => {

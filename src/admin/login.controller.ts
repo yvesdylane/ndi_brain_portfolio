@@ -35,6 +35,7 @@ export class LoginController {
   @Post('logout')
   logout(@Req() req: Request, @Res() res: Response) {
     if (!sameOrigin(req)) throw new ForbiddenException();
+    this.admins.signOut(req.headers.cookie);
     res.setHeader('Set-Cookie', this.admins.clearCookie(req.secure));
     res.redirect(303, '/');
   }
