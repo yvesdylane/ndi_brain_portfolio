@@ -86,6 +86,10 @@ describe('Security (e2e)', () => {
     it.each([
       ['get', '/admin'],
       ['get', '/admin/password'],
+      ['get', '/admin/images'],
+      ['get', '/admin/images/new'],
+      ['get', '/admin/clients'],
+      ['get', '/admin/clients/new'],
       ['post', '/admin/password'],
       ['post', '/admin/clients'],
       ['post', '/admin/clients/afrik-fest/delete'],

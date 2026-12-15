@@ -126,6 +126,22 @@ describe('Admin dashboard (e2e)', () => {
       // The other admin still has to choose their own password.
       await request(server()).post('/admin/login').type('form').send({ email: NDI, password: 'admin' }).expect(303).expect('Location', '/admin/password');
     });
+
+    it('has a page per section, each marked in the navigation', async () => {
+      for (const [path, title, nav] of [
+        ['/admin', 'Overview', '/admin'],
+        ['/admin/images', 'Images', '/admin/images'],
+        ['/admin/images/new', 'Add images', '/admin/images'],
+        ['/admin/clients', 'Clients', '/admin/clients'],
+        ['/admin/clients/new', 'Add client', '/admin/clients'],
+        ['/admin/password', 'Account', '/admin/password'],
+      ]) {
+        const page = await request(server()).get(path).set('Cookie', session).expect(200);
+        expect(page.text, path).toContain(`<h1 class="a-title">${title}</h1>`);
+        expect(page.text, path).toContain(`<a href="${nav}" aria-current="page">`);
+        expect(page.headers['cache-control'], path).toBe('no-store');
+      }
+    });
   });
 
   describe('dashboard page', () => {
@@ -138,7 +154,7 @@ describe('Admin dashboard (e2e)', () => {
     });
 
     it('uploads images, processes them in the background and publishes them', async () => {
-      await request(server()).post('/admin/images').set('Cookie', session).field('client', 'afrik-fest').field('category', 'social').field('en', 'Festival poster').field('fr', 'Affiche du festival').field('year', '2026').attach('files', await png(), 'poster.png').expect(303).expect('Location', '/admin?done=uploaded');
+      await request(server()).post('/admin/images').set('Cookie', session).field('client', 'afrik-fest').field('category', 'social').field('en', 'Festival poster').field('fr', 'Affiche du festival').field('year', '2026').attach('files', await png(), 'poster.png').expect(303).expect('Location', '/admin/images?done=uploaded');
       const processing = await request(server()).get('/admin').set('Cookie', session).expect(200);
       expect(processing.text).toMatch(/status (processing|ready)/);
       await app.get(ContentService).idle();
@@ -189,7 +205,7 @@ describe('Admin dashboard (e2e)', () => {
     });
 
     it('deletes an uploaded image from the site and the server', async () => {
-      await request(server()).post('/admin/images/afrik-fest/festival-poster/delete').set('Cookie', session).expect(303).expect('Location', '/admin?done=deleted');
+      await request(server()).post('/admin/images/afrik-fest/festival-poster/delete').set('Cookie', session).expect(303).expect('Location', '/admin/images?done=deleted');
       const project = await request(server()).get('/work/afrik-fest?lang=en').expect(200);
       expect(project.text).not.toContain('festival-poster');
       expect(existsSync(join(dataDir, 'img', 'afrik-fest', 'festival-poster-640.avif'))).toBe(false);

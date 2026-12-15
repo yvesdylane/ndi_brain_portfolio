@@ -1,12 +1,13 @@
 import { line, lines } from '../site/form.js';
 import { tmpdir } from 'node:os';
-import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UploadedFiles, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, Res, UploadedFiles, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { LIMITS } from '../site/rate-limit.js';
 import { AdminGuard, type AdminRequest } from './admin.guard.js';
-import { renderDashboard } from './admin.view.js';
+import { type AdminData, renderClientForm, renderClients, renderImageForm, renderImages, renderOverview } from './admin.view.js';
+import { allImages } from '../content/images.js';
 import { ContentService, MAX_UPLOAD_MB } from './content.service.js';
 import { MustChangePasswordFilter } from './must-change.filter.js';
 
@@ -19,7 +20,7 @@ interface UploadedFile {
   size: number;
 }
 
-/** The dashboard: add images and clients. Signed-in admins only (404 for anyone else). */
+/** The dashboard: overview, images and clients sections. Signed-in admins only (404 for anyone else). */
 @Controller('admin')
 @UseGuards(AdminGuard)
 @Throttle({ default: LIMITS.admin })
@@ -27,17 +28,37 @@ interface UploadedFile {
 export class DashboardController {
   constructor(private readonly content: ContentService) {}
 
-  private show(req: AdminRequest, res: Response, status: number, extra: { done?: string; error?: string; form?: Record<string, string> } = {}) {
-    res
-      .status(status)
-      .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' })
-      .send(renderDashboard({ email: req.admin!.email, clients: this.content.clients(), images: this.content.images(), ...extra }));
+  private send(res: Response, status: number, page: string) {
+    res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }).send(page);
+  }
+
+  private data(req: AdminRequest, extra: { done?: string; error?: string; form?: Record<string, string> } = {}): AdminData {
+    return { email: req.admin!.email, clients: this.content.clients(), images: this.content.images(), total: allImages().length, ...extra };
   }
 
   @Get()
-  @Header('Cache-Control', 'no-store')
-  dashboard(@Req() req: AdminRequest, @Res() res: Response, @Query('done') done?: string) {
-    this.show(req, res, 200, { done });
+  overview(@Req() req: AdminRequest, @Res() res: Response, @Query('done') done?: string) {
+    this.send(res, 200, renderOverview(this.data(req, { done })));
+  }
+
+  @Get('images')
+  images(@Req() req: AdminRequest, @Res() res: Response, @Query('done') done?: string) {
+    this.send(res, 200, renderImages(this.data(req, { done })));
+  }
+
+  @Get('images/new')
+  imageForm(@Req() req: AdminRequest, @Res() res: Response, @Query('client') client?: string) {
+    this.send(res, 200, renderImageForm(this.data(req, { form: typeof client === 'string' ? { client: line(client) } : {} })));
+  }
+
+  @Get('clients')
+  clients(@Req() req: AdminRequest, @Res() res: Response, @Query('done') done?: string) {
+    this.send(res, 200, renderClients(this.data(req, { done })));
+  }
+
+  @Get('clients/new')
+  clientForm(@Req() req: AdminRequest, @Res() res: Response) {
+    this.send(res, 200, renderClientForm(this.data(req)));
   }
 
   @Post('images')
@@ -45,29 +66,29 @@ export class DashboardController {
   async upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form = {}, @UploadedFiles() files: UploadedFile[] = []) {
     const meta = { en: line(body.en), fr: line(body.fr), category: line(body.category), year: line(body.year) };
     const r = await this.content.addImages(line(body.client), files, meta, req.admin!.email);
-    if (r.errors.length) return this.show(req, res, r.added ? 200 : 400, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: line(body.client) } });
-    res.redirect(303, '/admin?done=uploaded');
+    if (r.errors.length) return this.send(res, r.added ? 200 : 400, renderImageForm(this.data(req, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: line(body.client) } })));
+    res.redirect(303, '/admin/images?done=uploaded');
   }
 
   @Post('images/:client/:slug/delete')
   deleteImage(@Req() req: AdminRequest, @Res() res: Response, @Param('client') client: string, @Param('slug') slug: string) {
     const error = this.content.removeImage(client, slug, req.admin!.email);
-    if (error) return this.show(req, res, 400, { error });
-    res.redirect(303, '/admin?done=deleted');
+    if (error) return this.send(res, 400, renderImages(this.data(req, { error })));
+    res.redirect(303, '/admin/images?done=deleted');
   }
 
   @Post('clients')
   addClient(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form = {}) {
     const input = { name: line(body.name), year: line(body.year), focusEn: line(body.focusEn), focusFr: line(body.focusFr), blurbEn: lines(body.blurbEn), blurbFr: lines(body.blurbFr) };
     const r = this.content.addClient(input, req.admin!.email);
-    if (!r.ok) return this.show(req, res, 400, { error: r.error, form: { ...input, cyear: input.year, year: '' } });
-    res.redirect(303, `/admin?done=client`);
+    if (!r.ok) return this.send(res, 400, renderClientForm(this.data(req, { error: r.error, form: input })));
+    res.redirect(303, `/admin/clients?done=client`);
   }
 
   @Post('clients/:client/delete')
   removeClient(@Req() req: AdminRequest, @Res() res: Response, @Param('client') client: string) {
     const error = this.content.removeClient(client, req.admin!.email);
-    if (error) return this.show(req, res, 400, { error });
-    res.redirect(303, '/admin?done=clientRemoved');
+    if (error) return this.send(res, 400, renderClients(this.data(req, { error })));
+    res.redirect(303, '/admin/clients?done=clientRemoved');
   }
 }
