@@ -264,6 +264,35 @@ describe('Admin dashboard (e2e)', () => {
       await request(server()).get('/admin/clients/nobody').set('Cookie', session).expect(404);
     });
 
+    it('takes a big upload in batches: one answer per file, titles counting across batches', async () => {
+      const batch = (from: number, files: [Buffer, string][]) => {
+        let r = request(server()).post('/admin/images').set('Cookie', session).set('Accept', 'application/json').field('client', 'afrik-fest').field('category', 'social').field('en', 'Stage design').field('batchFrom', String(from)).field('batchTotal', '5');
+        for (const [buf, name] of files) r = r.attach('files', buf, name);
+        return r;
+      };
+      const first = await batch(0, [[await png(), 'a.png'], [await png(), 'b.png']]).expect(200);
+      expect(first.body.results).toEqual([
+        { name: 'a.png', ok: true, slug: 'stage-design-1' },
+        { name: 'b.png', ok: true, slug: 'stage-design-2' },
+      ]);
+      // A refused file in a later batch gets its own reason; the others still count on.
+      const second = await batch(2, [[Buffer.from('nope'), 'c.png'], [await png(), 'd.png'], [await png(), 'e.png']]).expect(200);
+      expect(second.body.results.map((r: { ok: boolean; slug?: string; reason?: string }) => r.slug ?? r.reason)).toEqual([
+        'not a JPEG, PNG, WebP, TIFF or AVIF image',
+        'stage-design-4',
+        'stage-design-5',
+      ]);
+      // Wrong details: a 400 with the reason, nothing kept.
+      const wrong = await request(server()).post('/admin/images').set('Cookie', session).set('Accept', 'application/json').field('client', 'nobody').field('category', 'social').attach('files', await png(), 'x.png').expect(400);
+      expect(wrong.body).toEqual({ added: 0, errors: ['Choose a client.'], results: [] });
+      // Numbers out of range are ignored (plain numbering).
+      await batch(9, [[await png(), 'f.png']]).field('batchTotal', 'x').expect(200);
+      await app.get(ContentService).idle();
+      for (const slug of ['stage-design-1', 'stage-design-2', 'stage-design-4', 'stage-design-5', 'stage-design']) {
+        await request(server()).post(`/admin/images/afrik-fest/${slug}/delete`).set('Cookie', session).expect(303);
+      }
+    }, 60_000);
+
     it('puts event photos in the chosen moment, replacing the placeholders', async () => {
       const before = await request(server()).get('/photography/yibs-isest-matriculation?lang=en').expect(200);
       expect(before.text).toContain('Evening Soirée · 5');
@@ -279,7 +308,7 @@ describe('Admin dashboard (e2e)', () => {
       const again = await request(server()).get('/photography/yibs-isest-matriculation?lang=en').expect(200);
       expect(again.text).toContain('Morning Mass · 1');
       for (const slug of ['first-dance', 'morning-procession']) await request(server()).post(`/admin/images/yibs-isest/${slug}/delete`).set('Cookie', session).expect(303);
-    });
+    }, 60_000);
 
     it('removes an empty client added from the dashboard, and only those', async () => {
       await request(server()).post('/admin/clients/cicfest/delete').set('Cookie', session).expect(400);

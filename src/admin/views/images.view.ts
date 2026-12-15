@@ -136,11 +136,20 @@ export function renderImageForm(d: AdminData): string {
       <h2 class="a-h2">1 · Images</h2>
       <label class="a-drop" for="f-files" data-drop>
         <span class="a-drop-ic">${raw('<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>')}</span>
-        <span class="a-drop-t">Drop images here, or <u>choose files</u></span>
-        <span class="a-drop-s">JPEG, PNG, WebP, TIFF or AVIF · up to ${MAX_UPLOAD_MB} MB each · up to 30 at once. Upload the best quality you have: the site makes the fast web versions itself.</span>
+        <span class="a-drop-t">Drop images or a whole folder here, or <u>choose files</u></span>
+        <span class="a-drop-s">JPEG, PNG, WebP, TIFF or AVIF · up to ${MAX_UPLOAD_MB} MB each. <span data-batch-note hidden>Any number at once (up to 1000): they are sent a few at a time, and a dropped connection only retries what did not go through.</span><span data-plain-note>Up to 30 at once.</span> Upload the best quality you have: the site makes the fast web versions itself.</span>
       </label>
       <input class="a-file" id="f-files" type="file" name="files" accept="image/jpeg,image/png,image/webp,image/tiff,image/avif" multiple required>
-      <ul class="a-picks" data-picks aria-live="polite"></ul>
+      <div class="a-pick-bar" data-pick-bar hidden>
+        <p class="a-pick-count" data-pick-count aria-live="polite"></p>
+        <div class="btn-row">
+          <label class="btn s sm" for="f-folder">Add a folder</label>
+          <label class="btn s sm" for="f-files">Add files</label>
+          <button class="btn s sm" type="button" data-clear>Clear all</button>
+        </div>
+      </div>
+      <input class="a-file" id="f-folder" type="file" webkitdirectory multiple hidden data-folder>
+      <ul class="a-picks" data-picks></ul>
     </section>
     <section class="a-panel">
       <h2 class="a-h2">2 · Details</h2>
@@ -167,6 +176,9 @@ export function renderImageForm(d: AdminData): string {
     <div class="a-submit">
       <div class="a-progress" data-progress hidden><span data-progress-bar></span></div>
       <p class="a-progress-t" data-progress-text aria-live="polite"></p>
+      <button class="btn s" type="button" data-stop hidden>Stop after this batch</button>
+      <button class="btn s" type="button" data-retry hidden>Retry failed</button>
+      <a class="btn s" href="/admin/images?done=uploaded" data-finish hidden>See the images</a>
       <button class="btn p lg" type="submit" data-upload-btn>Upload</button>
     </div>
   </form>`,

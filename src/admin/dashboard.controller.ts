@@ -21,6 +21,17 @@ interface UploadedFile {
   size: number;
 }
 
+/** Where this request's files sit in a batch upload: whole numbers within bounds, or none. */
+function batchNumber(body: Form): { from: number; total: number } | undefined {
+  const from = Number(line(body.batchFrom));
+  const total = Number(line(body.batchTotal));
+  if (!Number.isInteger(from) || !Number.isInteger(total) || from < 0 || total < 1 || total > MAX_BATCH || from >= total) return undefined;
+  return { from, total };
+}
+
+/** Most images in one batch upload (sent a few at a time). */
+const MAX_BATCH = 1000;
+
 /** The dashboard: overview, images and clients sections. Signed-in admins only (404 for anyone else). */
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -98,9 +109,13 @@ export class DashboardController {
   @Post('images')
   @UseInterceptors(FilesInterceptor('files', 30, { dest: tmpdir(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 } }))
   async upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form = {}, @UploadedFiles() files: UploadedFile[] = []) {
-    const meta = { en: line(body.en), fr: line(body.fr), category: line(body.category), year: line(body.year), moment: line(body.moment) };
+    const meta = { en: line(body.en), fr: line(body.fr), category: line(body.category), year: line(body.year), moment: line(body.moment), number: batchNumber(body) };
     const r = await this.content.addImages(line(body.client), files, meta, req.admin!.email);
-    if (r.errors.length) return this.send(res, r.added ? 200 : 400, renderImageForm(this.data(req, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: line(body.client) } })));
+    // The batch uploader (admin.js) asks for JSON: the outcome of each file.
+    if (String(req.headers.accept ?? '').includes('application/json')) {
+      return res.status(r.added || !r.errors.length ? 200 : 400).set('Cache-Control', 'no-store').json(r);
+    }
+    if (r.errors.length) return this.send(res, r.added ? 200 : 400, renderImageForm(this.data(req, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { en: meta.en, fr: meta.fr, category: meta.category, year: meta.year, moment: meta.moment, client: line(body.client) } })));
     res.redirect(303, '/admin/images?done=uploaded');
   }
 

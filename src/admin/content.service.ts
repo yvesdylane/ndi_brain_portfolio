@@ -28,6 +28,13 @@ export interface StoredImage {
   image?: ManagedImage;
 }
 
+/** What happened to each file of an upload. */
+export interface UploadResult {
+  added: number;
+  errors: string[];
+  results: { name: string; ok: boolean; slug?: string; reason?: string }[];
+}
+
 /** A client as the dashboard shows it. */
 export interface ClientInfo {
   client: string;
@@ -246,16 +253,22 @@ export class ContentService implements OnModuleInit {
     return null;
   }
 
-  /** Checks uploads by their content, saves the good ones and queues them; returns how many were accepted and any errors. */
+  /**
+   * Checks uploads by their content, saves the good ones and queues them;
+   * returns how many were accepted, any errors, and the outcome of each file.
+   * `number` keeps titles counting across the batches of one big upload:
+   * this request's files are numbers from+1… of `total`.
+   */
   async addImages(
     client: string,
     files: { originalname: string; mimetype: string; path?: string; buffer?: Buffer; size: number }[],
-    meta: { en: string; fr: string; category: string; year: string; moment?: string },
+    meta: { en: string; fr: string; category: string; year: string; moment?: string; number?: { from: number; total: number } },
     by: string,
-  ): Promise<{ added: number; errors: string[] }> {
+  ): Promise<UploadResult> {
     const errors: string[] = [];
+    const results: UploadResult['results'] = [];
     const discard = () => files.forEach((f) => f.path && rmSync(f.path, { force: true }));
-    const refuse = (error: string) => (discard(), { added: 0, errors: [error] });
+    const refuse = (error: string) => (discard(), { added: 0, errors: [error], results: [] });
     if (!WORK.some((w) => w.client === client)) return refuse('Choose a client.');
     if (!CATEGORIES.includes(meta.category as WorkCategory)) return refuse('Choose a category.');
     if (meta.year && !/^\d{4}$/.test(meta.year.trim())) return refuse('Year: four digits, e.g. 2026 (or leave it empty).');
@@ -268,11 +281,14 @@ export class ContentService implements OnModuleInit {
       if (!check.ok) {
         if (f.path) rmSync(f.path, { force: true });
         errors.push(`${shown}: ${check.reason}.`);
+        results.push({ name: shown, ok: false, reason: check.reason });
         continue;
       }
       const stem = shown.replace(/\.[^.]+$/, '');
-      const titleEn = meta.en.trim() ? (files.length > 1 ? `${meta.en.trim()} ${n + 1}` : meta.en.trim()) : stem.replace(/[-_]+/g, ' ');
-      const titleFr = meta.fr.trim() ? (files.length > 1 ? `${meta.fr.trim()} ${n + 1}` : meta.fr.trim()) : titleEn;
+      const total = meta.number?.total ?? files.length;
+      const nth = (meta.number?.from ?? 0) + n + 1;
+      const titleEn = meta.en.trim() ? (total > 1 ? `${meta.en.trim()} ${nth}` : meta.en.trim()) : stem.replace(/[-_]+/g, ' ');
+      const titleFr = meta.fr.trim() ? (total > 1 ? `${meta.fr.trim()} ${nth}` : meta.fr.trim()) : titleEn;
       let slug = slugify(titleEn) || 'image';
       const taken = (s: string) => hasImage(`${client}/${s}`) || this.store.images.some((i) => i.client === client && i.slug === s);
       for (let k = 2; taken(slug); k++) slug = `${slugify(titleEn) || 'image'}-${k}`;
@@ -287,13 +303,14 @@ export class ContentService implements OnModuleInit {
       if (event && event.moments.some((m) => m.key === meta.moment)) img.moment = meta.moment;
       this.store.images.push(img);
       this.enqueue(img);
+      results.push({ name: shown, ok: true, slug });
       added++;
     }
     if (added) {
       this.save();
       this.logger.log(`${by} uploaded ${added} image(s) to ${client}`);
     }
-    return { added, errors };
+    return { added, errors, results };
   }
 
   removeImage(client: string, slug: string, by: string): string | null {
