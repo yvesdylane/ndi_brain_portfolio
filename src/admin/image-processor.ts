@@ -4,6 +4,30 @@ import sharp from 'sharp';
 import type { ManagedImage } from '../content/images.js';
 import { UPLOADS_URL } from './admin.config.js';
 
+/** Largest image accepted (width × height); also guards against decompression bombs. */
+export const MAX_PIXELS = 100_000_000;
+
+/** Formats accepted, by what the file really contains, with the extension it is saved under. */
+const FORMATS: Record<string, string> = { jpeg: '.jpg', png: '.png', webp: '.webp', tiff: '.tif', heif: '.avif' };
+
+/**
+ * Checks what a file really is (not what its name or the browser claim):
+ * returns its safe extension, or why it is refused.
+ */
+export async function inspectUpload(file: string): Promise<{ ok: true; ext: string } | { ok: false; reason: string }> {
+  try {
+    const meta = await sharp(file, { limitInputPixels: false, failOn: 'error' }).metadata();
+    const ext = meta.format ? FORMATS[meta.format] : undefined;
+    if (!ext) return { ok: false, reason: 'not a JPEG, PNG, WebP, TIFF or AVIF image' };
+    if (!meta.width || !meta.height) return { ok: false, reason: 'the image has no size' };
+    if (meta.width * meta.height > MAX_PIXELS) return { ok: false, reason: `too large (over ${MAX_PIXELS / 1_000_000} megapixels)` };
+    if (Math.min(meta.width, meta.height) < 200) return { ok: false, reason: 'too small (under 200 pixels on a side)' };
+    return { ok: true, ext };
+  } catch {
+    return { ok: false, reason: 'not a JPEG, PNG, WebP, TIFF or AVIF image' };
+  }
+}
+
 /** Same settings as scripts/build-images.mjs, so dashboard images match the rest of the site. */
 const WIDTHS = [640, 1280, 2048];
 const WEBP_WIDTHS = [640, 1280];
@@ -21,7 +45,7 @@ sharp.concurrency(1);
 export async function processImage(file: string, outDir: string, client: string, slug: string, photo: boolean): Promise<ManagedImage> {
   const dir = join(outDir, client);
   mkdirSync(dir, { recursive: true });
-  const input = () => sharp(file, { limitInputPixels: 300_000_000, failOn: 'error' });
+  const input = () => sharp(file, { limitInputPixels: MAX_PIXELS, failOn: 'error' });
   const meta = await input().metadata();
   if (!meta.width || !meta.height) throw new Error('Not an image');
   const turned = (meta.orientation ?? 1) >= 5;

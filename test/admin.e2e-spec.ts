@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -164,6 +164,25 @@ describe('Admin dashboard (e2e)', () => {
     it('refuses files that are not images', async () => {
       const res = await request(server()).post('/admin/images').set('Cookie', session).field('client', 'afrik-fest').field('category', 'social').attach('files', Buffer.from('hello'), { filename: 'notes.txt', contentType: 'text/plain' }).expect(400);
       expect(res.text).toContain('not a JPEG, PNG, WebP, TIFF or AVIF image');
+    });
+
+    it('judges uploads by their content, not their name or claimed type', async () => {
+      const post = () => request(server()).post('/admin/images').set('Cookie', session).field('client', 'afrik-fest').field('category', 'social');
+      // A script dressed up as a photo is refused, and nothing is kept.
+      const fake = await post().attach('files', Buffer.from('<script>alert(1)</script>'), { filename: 'photo.png', contentType: 'image/png' }).expect(400);
+      expect(fake.text).toContain('photo.png: not a JPEG, PNG, WebP, TIFF or AVIF image');
+      expect(fake.text).not.toContain('<script>alert(1)');
+      // A tiny image is refused.
+      const tiny = await post().attach('files', await png(50, 50), { filename: 'dot.png', contentType: 'image/png' }).expect(400);
+      expect(tiny.text).toContain('too small');
+      // A real image with a misleading name is accepted and saved under its true extension.
+      await post().field('en', 'Renamed file').attach('files', await png(), { filename: '../../evil.exe', contentType: 'image/jpeg' }).expect(303);
+      const originals = readdirSync(join(dataDir, 'originals', 'afrik-fest'));
+      expect(originals.some((f) => f.endsWith('.png'))).toBe(true);
+      expect(originals.some((f) => f.endsWith('.exe') || f.includes('..'))).toBe(false);
+      expect(existsSync(join(dataDir, '..', 'evil.exe'))).toBe(false);
+      await app.get(ContentService).idle();
+      await request(server()).post('/admin/images/afrik-fest/renamed-file/delete').set('Cookie', session).expect(303);
     });
 
     it('deletes an uploaded image from the site and the server', async () => {

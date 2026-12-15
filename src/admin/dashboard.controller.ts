@@ -42,9 +42,9 @@ export class DashboardController {
 
   @Post('images')
   @UseInterceptors(FilesInterceptor('files', 30, { dest: tmpdir(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 } }))
-  upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form, @UploadedFiles() files: UploadedFile[] = []) {
+  async upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form, @UploadedFiles() files: UploadedFile[] = []) {
     const meta = { en: str(body.en), fr: str(body.fr), category: str(body.category), year: str(body.year) };
-    const r = this.content.addImages(str(body.client), files, meta, req.admin!.email);
+    const r = await this.content.addImages(str(body.client), files, meta, req.admin!.email);
     if (r.errors.length) return this.show(req, res, r.added ? 200 : 400, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: str(body.client) } });
     res.redirect(303, '/admin?done=uploaded');
   }

@@ -1,11 +1,12 @@
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { addClient, addWorkLine, PROJECTS, projectOfClient, removeClient, removeWorkLine, type CategoryKey, type NewClient } from '../content/data.js';
 import { hasImage, registerImage, unregisterImage, type ManagedImage } from '../content/images.js';
 import { WORK, type WorkCategory, type WorkLine } from '../content/work.js';
 import { dataDir } from './admin.config.js';
-import { processImage, slugify } from './image-processor.js';
+import { oneLine } from '../site/sanitize.js';
+import { inspectUpload, processImage, slugify } from './image-processor.js';
 
 export type ImageStatus = 'processing' | 'ready' | 'failed';
 
@@ -35,6 +36,9 @@ interface Store {
   images: StoredImage[];
 }
 
+/** An uploaded file's name as shown back in messages: no paths, no control characters, bounded. */
+const safeName = (name: string) => oneLine(name.split(/[\\/]/).pop(), 80) || 'file';
+
 /** Moves a file, also across disks (the upload folder may be on another one). */
 function move(from: string, to: string) {
   try {
@@ -46,7 +50,6 @@ function move(from: string, to: string) {
 }
 
 export const CATEGORIES: WorkCategory[] = ['brand', 'social', 'event', 'print', 'edit', 'photo'];
-export const ACCEPTED = /^image\/(jpeg|png|webp|tiff|avif)$/;
 export const MAX_UPLOAD_MB = 40;
 
 /**
@@ -141,31 +144,38 @@ export class ContentService implements OnModuleInit {
     return null;
   }
 
-  /** Saves uploaded originals and queues them; returns how many were accepted and any errors. */
-  addImages(
+  /** Checks uploads by their content, saves the good ones and queues them; returns how many were accepted and any errors. */
+  async addImages(
     client: string,
     files: { originalname: string; mimetype: string; path?: string; buffer?: Buffer; size: number }[],
     meta: { en: string; fr: string; category: string; year: string },
     by: string,
-  ): { added: number; errors: string[] } {
+  ): Promise<{ added: number; errors: string[] }> {
     const errors: string[] = [];
-    if (!WORK.some((w) => w.client === client)) return { added: 0, errors: ['Choose a client.'] };
-    if (!CATEGORIES.includes(meta.category as WorkCategory)) return { added: 0, errors: ['Choose a category.'] };
-    if (meta.year && !/^\d{4}$/.test(meta.year.trim())) return { added: 0, errors: ['Year: four digits, e.g. 2026 (or leave it empty).'] };
-    if (!files.length) return { added: 0, errors: ['Choose at least one image.'] };
+    const discard = () => files.forEach((f) => f.path && rmSync(f.path, { force: true }));
+    const refuse = (error: string) => (discard(), { added: 0, errors: [error] });
+    if (!WORK.some((w) => w.client === client)) return refuse('Choose a client.');
+    if (!CATEGORIES.includes(meta.category as WorkCategory)) return refuse('Choose a category.');
+    if (meta.year && !/^\d{4}$/.test(meta.year.trim())) return refuse('Year: four digits, e.g. 2026 (or leave it empty).');
+    if (!files.length) return refuse('Choose at least one image.');
     let added = 0;
-    files.forEach((f, n) => {
-      if (!ACCEPTED.test(f.mimetype)) {
+    for (const [n, f] of files.entries()) {
+      const shown = safeName(f.originalname);
+      const check = f.path ? await inspectUpload(f.path) : { ok: false as const, reason: 'missing file' };
+      // What the file contains decides; the browser's claimed type and the name don't.
+      if (!check.ok) {
         if (f.path) rmSync(f.path, { force: true });
-        return errors.push(`${f.originalname}: not a JPEG, PNG, WebP, TIFF or AVIF image.`);
+        errors.push(`${shown}: ${check.reason}.`);
+        continue;
       }
-      const stem = f.originalname.replace(/\.[^.]+$/, '');
+      const stem = shown.replace(/\.[^.]+$/, '');
       const titleEn = meta.en.trim() ? (files.length > 1 ? `${meta.en.trim()} ${n + 1}` : meta.en.trim()) : stem.replace(/[-_]+/g, ' ');
       const titleFr = meta.fr.trim() ? (files.length > 1 ? `${meta.fr.trim()} ${n + 1}` : meta.fr.trim()) : titleEn;
       let slug = slugify(titleEn) || 'image';
       const taken = (s: string) => hasImage(`${client}/${s}`) || this.store.images.some((i) => i.client === client && i.slug === s);
       for (let k = 2; taken(slug); k++) slug = `${slugify(titleEn) || 'image'}-${k}`;
-      const original = `${slug}${extname(f.originalname).toLowerCase() || '.img'}`;
+      // The extension comes from the real format, never from the uploaded name.
+      const original = `${slug}${check.ext}`;
       mkdirSync(this.originals(client), { recursive: true });
       const dest = join(this.originals(client), original);
       if (f.buffer) writeFileSync(dest, f.buffer);
@@ -174,7 +184,7 @@ export class ContentService implements OnModuleInit {
       this.store.images.push(img);
       this.enqueue(img);
       added++;
-    });
+    }
     if (added) {
       this.save();
       this.logger.log(`${by} uploaded ${added} image(s) to ${client}`);
