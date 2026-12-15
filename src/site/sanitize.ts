@@ -3,6 +3,7 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /** The first `max` user-perceived characters (an emoji or accented letter is never split). */
 function clip(s: string, max: number): string {
+  if (max === Infinity) return s;
   let n = 0;
   let end = 0;
   for (const { segment, index } of graphemes.segment(s)) {
@@ -19,7 +20,7 @@ const isControl = (c: number) => c < 0x20 || c === 0x7f || c === 0x2028 || c ===
  * spaces, runs of spaces collapse, ends are trimmed, and the length is bounded.
  * Stops header injection in emails and junk in titles.
  */
-export function oneLine(value: unknown, max: number): string {
+export function oneLine(value: unknown, max = Infinity): string {
   const s = typeof value === 'string' ? value : '';
   let out = '';
   for (const ch of s) out += isControl(ch.codePointAt(0)!) ? ' ' : ch;
@@ -27,7 +28,7 @@ export function oneLine(value: unknown, max: number): string {
 }
 
 /** A multi-line value: keeps line breaks and tabs, drops other control characters, bounds the length. */
-export function multiLine(value: unknown, max: number): string {
+export function multiLine(value: unknown, max = Infinity): string {
   const s = typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : '';
   let out = '';
   for (const ch of s) {

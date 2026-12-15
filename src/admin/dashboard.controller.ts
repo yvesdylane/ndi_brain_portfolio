@@ -1,3 +1,4 @@
+import { line, lines } from '../site/form.js';
 import { tmpdir } from 'node:os';
 import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UploadedFiles, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
@@ -17,7 +18,6 @@ interface UploadedFile {
   path: string;
   size: number;
 }
-const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** The dashboard: add images and clients. Signed-in admins only (404 for anyone else). */
 @Controller('admin')
@@ -43,9 +43,9 @@ export class DashboardController {
   @Post('images')
   @UseInterceptors(FilesInterceptor('files', 30, { dest: tmpdir(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 } }))
   async upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form, @UploadedFiles() files: UploadedFile[] = []) {
-    const meta = { en: str(body.en), fr: str(body.fr), category: str(body.category), year: str(body.year) };
-    const r = await this.content.addImages(str(body.client), files, meta, req.admin!.email);
-    if (r.errors.length) return this.show(req, res, r.added ? 200 : 400, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: str(body.client) } });
+    const meta = { en: line(body.en), fr: line(body.fr), category: line(body.category), year: line(body.year) };
+    const r = await this.content.addImages(line(body.client), files, meta, req.admin!.email);
+    if (r.errors.length) return this.show(req, res, r.added ? 200 : 400, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: line(body.client) } });
     res.redirect(303, '/admin?done=uploaded');
   }
 
@@ -58,7 +58,7 @@ export class DashboardController {
 
   @Post('clients')
   addClient(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form) {
-    const input = { name: str(body.name), year: str(body.year), focusEn: str(body.focusEn), focusFr: str(body.focusFr), blurbEn: str(body.blurbEn), blurbFr: str(body.blurbFr) };
+    const input = { name: line(body.name), year: line(body.year), focusEn: line(body.focusEn), focusFr: line(body.focusFr), blurbEn: lines(body.blurbEn), blurbFr: lines(body.blurbFr) };
     const r = this.content.addClient(input, req.admin!.email);
     if (!r.ok) return this.show(req, res, 400, { error: r.error, form: { ...input, cyear: input.year, year: '' } });
     res.redirect(303, `/admin?done=client`);

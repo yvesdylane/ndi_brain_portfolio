@@ -70,6 +70,15 @@ describe('Work with me page (e2e)', () => {
     expect(mailbox.assertSent().html).not.toContain('<script>');
   });
 
+  it('cannot inject email headers or send crafted field types', async () => {
+    await request(app.getHttpServer()).post('/work-with-me').type('form').send('name=Eve%0D%0ABcc%3A+victim%40example.com&email=eve%40example.com&message=Branding+for+my+shop+please&organisation[$ne]=1').expect(303);
+    await vi.waitFor(() => mailbox.assertSent());
+    const mail = mailbox.assertSent();
+    expect(mail.subject).toBe('New enquiry from Eve Bcc: victim@example.com');
+    expect(mail.subject).not.toMatch(/[\r\n]/);
+    await request(app.getHttpServer()).post('/work-with-me').type('form').send({ name: 'Eve', email: 'eve@example.com\r\nBcc: x@example.com', message: 'Branding for my shop please' }).expect(400);
+  });
+
   it('still thanks the visitor when the email fails, and keeps the enquiry', async () => {
     mailbox.failNext(new Error('SMTP down'));
     mailbox.failNext(new Error('SMTP down'));

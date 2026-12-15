@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { PasswordHasher } from '@nestjs/authentication';
-import { adminEmails, dataDir, defaultPassword, isAdminEmail, MIN_PASSWORD } from './admin.config.js';
+import { adminEmails, dataDir, defaultPassword, isAdminEmail, MAX_PASSWORD, MIN_PASSWORD } from './admin.config.js';
 
 interface Account {
   hash: string;
@@ -82,8 +82,10 @@ export class AdminsService {
   }
 
   /** The session for a correct email and password; null otherwise (same timing either way). */
-  async signIn(emailInput: string, password: string, limitKeys: string[]): Promise<Session | null> {
+  async signIn(emailInput: string, passwordInput: string, limitKeys: string[]): Promise<Session | null> {
     const email = emailInput.trim().toLowerCase();
+    // An over-long password can never match; it is checked as a wrong one, in the same time.
+    const password = passwordInput.length > MAX_PASSWORD ? '' : passwordInput;
     const account = isAdminEmail(email) ? this.load()[email] : undefined;
     let ok: boolean;
     if (account) ok = await this.hasher.verify(password, account.hash);
@@ -103,6 +105,7 @@ export class AdminsService {
   async changePassword(email: string, current: string, next: string, confirm: string): Promise<string | null> {
     if (!(await this.signIn(email, current, [`pw:${email}`]))) return 'current';
     if (next.length < MIN_PASSWORD) return 'short';
+    if (next.length > MAX_PASSWORD) return 'long';
     if (next !== confirm) return 'mismatch';
     if (next === defaultPassword() || next.toLowerCase() === 'password' || next === current) return 'weak';
     const accounts = this.load();

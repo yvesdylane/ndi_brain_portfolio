@@ -59,6 +59,9 @@ describe('Admin dashboard (e2e)', () => {
       // Wrong password for an admin and any password for a non-admin: same status, same page.
       const a = await request(server()).post('/admin/login').type('form').send({ email: NDI, password: 'wrong-one' }).expect(401);
       const b = await request(server()).post('/admin/login').type('form').send({ email: 'someone@example.com', password: 'wrong-one' }).expect(401);
+      // An enormous password is just a wrong password (and is never hashed).
+      const huge = await request(server()).post('/admin/login').type('form').send({ email: NDI, password: 'x'.repeat(50_000) }).expect(401);
+      expect(huge.text).toBe(a.text);
       expect(b.text.replace('someone@example.com', NDI)).toBe(a.text);
     });
 

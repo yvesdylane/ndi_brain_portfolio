@@ -24,3 +24,5 @@ export const defaultPassword = () => process.env.ADMIN_DEFAULT_PASSWORD || 'admi
 export const UPLOADS_URL = '/img/uploads';
 
 export const MIN_PASSWORD = 8;
+/** Longest password accepted; longer input is never hashed (keeps sign-in cheap to check). */
+export const MAX_PASSWORD = 256;

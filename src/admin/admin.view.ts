@@ -1,7 +1,7 @@
 import { asset } from '../site/assets.js';
 import { html, raw, type SafeHtml } from '../site/html.js';
 import { CATEGORIES, MAX_UPLOAD_MB, type StoredImage } from './content.service.js';
-import { MIN_PASSWORD } from './admin.config.js';
+import { MAX_PASSWORD, MIN_PASSWORD } from './admin.config.js';
 
 /** Messages shown after an action, by code (never text from the URL). */
 export const MESSAGES: Record<string, [ok: boolean, text: string]> = {
@@ -62,6 +62,7 @@ export function renderLogin(email: string, error?: string): string {
 const PASSWORD_ERRORS: Record<string, string> = {
   current: 'The current password is not right.',
   short: `The new password needs at least ${MIN_PASSWORD} characters.`,
+  long: `The new password can have at most ${MAX_PASSWORD} characters.`,
   mismatch: 'The two new passwords are not the same.',
   weak: 'Choose a password other than the default or the current one.',
 };

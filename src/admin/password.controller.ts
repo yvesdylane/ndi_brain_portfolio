@@ -1,3 +1,4 @@
+import { raw } from '../site/form.js';
 import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
@@ -7,7 +8,6 @@ import { renderPassword } from './admin.view.js';
 import { AdminsService } from './admins.service.js';
 
 const HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
-const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** Change password; required on first sign-in, while still on the default password. */
 @Controller('admin/password')
@@ -25,7 +25,7 @@ export class PasswordController {
   @Post()
   async change(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Record<string, unknown>) {
     const { email } = req.admin!;
-    const error = await this.admins.changePassword(email, str(body.current), str(body.next), str(body.confirm));
+    const error = await this.admins.changePassword(email, raw(body.current), raw(body.next), raw(body.confirm));
     if (error) return res.status(400).set(HEADERS).send(renderPassword(email, req.admin!.mustChange, error));
     // The old session ends with the old password: start a fresh one.
     res.setHeader('Set-Cookie', this.admins.cookie({ email, mustChange: false }, req.secure));

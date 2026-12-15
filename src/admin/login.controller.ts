@@ -1,3 +1,4 @@
+import { line, raw } from '../site/form.js';
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -9,7 +10,6 @@ import { AdminsService } from './admins.service.js';
 const HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' };
 /** A plausible email address (same rule as the enquiry form). */
 const EMAIL = /^[^\s@/]{1,64}@[^\s@/]{1,190}\.[^\s@/]{2,24}$/;
-const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /**
  * Sign-in at /admin/email?action=login, or /admin/<email>?action=login
@@ -24,12 +24,12 @@ export class LoginController {
   @Throttle({ default: LIMITS.signIn })
   async login(@Req() req: Request, @Res() res: Response, @Body() body: Record<string, unknown>) {
     if (!sameOrigin(req)) throw new ForbiddenException();
-    const email = str(body.email).trim().toLowerCase().slice(0, 200);
+    const email = line(body.email).toLowerCase().slice(0, 200);
     const keys = [`ip:${req.ip}`, `email:${email}`];
     if (keys.some((k) => this.admins.isLimited(k))) {
       return res.status(429).set(HEADERS).send(renderLogin(email, 'Too many attempts. Wait a quarter of an hour and try again.'));
     }
-    const session = await this.admins.signIn(email, str(body.password), keys);
+    const session = await this.admins.signIn(email, raw(body.password), keys);
     if (!session) return res.status(401).set(HEADERS).send(renderLogin(email, 'That email and password do not match an admin account.'));
     res.setHeader('Set-Cookie', this.admins.cookie(session, req.secure));
     res.redirect(303, session.mustChange ? '/admin/password' : '/admin?done=welcome');
