@@ -1,8 +1,8 @@
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { addClient, addWorkLine, PROJECTS, projectOfClient, removeClient, removeWorkLine, type CategoryKey, type NewClient } from '../content/data.js';
-import { hasImage, registerImage, unregisterImage, type ManagedImage } from '../content/images.js';
+import { addClient, addWorkLine, eventOfClient, PROJECTS, projectOfClient, removeClient, removeWorkLine, type CategoryKey, type NewClient } from '../content/data.js';
+import { hasImage, image, registerImage, unregisterImage, type ManagedImage } from '../content/images.js';
 import { WORK, type WorkCategory, type WorkLine } from '../content/work.js';
 import { dataDir } from './admin.config.js';
 import { oneLine } from '../site/sanitize.js';
@@ -24,6 +24,27 @@ export interface StoredImage {
   addedBy: string;
   addedAt: string;
   image?: ManagedImage;
+}
+
+/** One image as the dashboard shows it, wherever it came from. */
+export interface LibraryItem {
+  id: string;
+  client: string;
+  clientName: string;
+  slug: string;
+  en: string;
+  fr: string;
+  category: WorkCategory;
+  year: string;
+  status: ImageStatus;
+  /** Added from the dashboard (can be deleted there); otherwise managed in the code. */
+  fromDashboard: boolean;
+  image?: ManagedImage;
+  addedAt?: string;
+  addedBy?: string;
+  error?: string;
+  /** Where it appears on the site, once ready. */
+  siteUrl?: string;
 }
 
 export interface StoredClient extends NewClient {
@@ -102,6 +123,57 @@ export class ContentService implements OnModuleInit {
       images: w.lines.length + this.store.images.filter((i) => i.client === w.client && i.status !== 'ready').length,
       added: this.store.clients.some((c) => c.client === w.client),
     }));
+  }
+
+  /**
+   * Every image on the site, newest dashboard additions first (in any state),
+   * then the ones managed in the code, with where each one appears.
+   */
+  library(): LibraryItem[] {
+    const names = new Map(WORK.map((w) => [w.client, w]));
+    const where = (client: string, category: string) => {
+      const event = category === 'photo' ? eventOfClient(client) : undefined;
+      if (event) return `/photography/${event.slug}`;
+      const project = projectOfClient(client);
+      return project ? `/work/${project.slug}` : '/work';
+    };
+    const added = this.images().map<LibraryItem>((i) => ({
+      id: `${i.client}/${i.slug}`,
+      client: i.client,
+      clientName: names.get(i.client)?.name ?? i.client,
+      slug: i.slug,
+      en: i.en,
+      fr: i.fr,
+      category: i.category,
+      year: i.year,
+      status: i.status,
+      fromDashboard: true,
+      image: i.image,
+      addedAt: i.addedAt,
+      addedBy: i.addedBy,
+      error: i.error,
+      siteUrl: i.status === 'ready' ? where(i.client, i.category) : undefined,
+    }));
+    const seen = new Set(added.map((i) => i.id));
+    const code = WORK.flatMap((w) =>
+      w.lines
+        .filter((l) => !seen.has(`${w.client}/${l[0]}`) && hasImage(`${w.client}/${l[0]}`))
+        .map<LibraryItem>((l) => ({
+          id: `${w.client}/${l[0]}`,
+          client: w.client,
+          clientName: w.name,
+          slug: l[0],
+          en: l[1],
+          fr: l[2],
+          category: l[3],
+          year: l[4] ?? w.year,
+          status: 'ready',
+          fromDashboard: false,
+          image: image(`${w.client}/${l[0]}`),
+          siteUrl: where(w.client, l[3]),
+        })),
+    );
+    return [...added, ...code];
   }
 
   images(): StoredImage[] {

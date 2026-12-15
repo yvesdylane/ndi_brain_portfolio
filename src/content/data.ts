@@ -637,6 +637,9 @@ const PROJECT_OF_CLIENT: Record<string, string> = {
 };
 const EVENT_OF_CLIENT: Record<string, string> = { 'pink-gala': 'intellibra-pink-gala-2025', 'yaje-academy': 'yaje-academy-design-fellowship' };
 
+/** The photography event a client's photos belong to, if any. */
+export const eventOfClient = (client: string) => EVENTS.find((e) => e.slug === EVENT_OF_CLIENT[client]);
+
 export const projectOfClient = (client: string) => PROJECTS.find((p) => p.slug === (PROJECT_OF_CLIENT[client] ?? client));
 
 export interface NewClient {

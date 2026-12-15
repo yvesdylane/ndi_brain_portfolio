@@ -38,6 +38,8 @@ export interface ShellOptions {
   actions?: SafeHtml;
   done?: string;
   error?: string;
+  /** Some images are still being prepared: admin.js refreshes the page when they are done. */
+  poll?: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ export function shell(o: ShellOptions, body: SafeHtml): string {
     ${body}
   </main>
 </div>`,
-    { bodyClass: 'is-app' },
+    { bodyClass: 'is-app', poll: o.poll },
   );
 }
 

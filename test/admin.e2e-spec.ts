@@ -185,6 +185,32 @@ describe('Admin dashboard (e2e)', () => {
       expect(res.text).toContain('not a JPEG, PNG, WebP, TIFF or AVIF image');
     });
 
+    it('shows every image on the site, filterable, each with its own preview page', async () => {
+      const all = await request(server()).get('/admin/images').set('Cookie', session).expect(200);
+      // Images from the code are there too, with a quick-preview and a detail link.
+      expect(all.text).toContain('href="/admin/images/cicfest/');
+      expect(all.text).toContain('data-preview');
+      const mine = await request(server()).get('/admin/images?source=dashboard&client=afrik-fest&category=social').set('Cookie', session).expect(200);
+      expect(mine.text).toContain('Festival poster');
+      expect(mine.text).not.toContain('href="/admin/images/cicfest/');
+      // Unknown filter values are ignored, never echoed.
+      const junk = await request(server()).get('/admin/images?client=%3Cscript%3Ealert(1)&category=nope').set('Cookie', session).expect(200);
+      expect(junk.text).not.toContain('alert(1)');
+      const detail = await request(server()).get('/admin/images/afrik-fest/festival-poster').set('Cookie', session).expect(200);
+      expect(detail.text).toContain('<h1 class="a-title">Festival poster</h1>');
+      expect(detail.text).toContain('href="/work/afrik-fest"');
+      expect(detail.text).toContain('action="/admin/images/afrik-fest/festival-poster/delete"');
+      // An image from the code can be previewed but not deleted here.
+      const code = await request(server()).get('/admin/images').set('Cookie', session).expect(200);
+      const first = /href="\/admin\/images\/(cicfest\/[^"]+)"/.exec(code.text)![1];
+      const fromCode = await request(server()).get(`/admin/images/${first}`).set('Cookie', session).expect(200);
+      expect(fromCode.text).toContain('Managed in the code');
+      expect(fromCode.text).not.toContain('/delete"');
+      await request(server()).get('/admin/images/afrik-fest/nothing-here').set('Cookie', session).expect(404);
+      const status = await request(server()).get('/admin/images/status').set('Cookie', session).expect(200);
+      expect(status.body).toEqual({ processing: [] });
+    });
+
     it('judges uploads by their content, not their name or claimed type', async () => {
       const post = () => request(server()).post('/admin/images').set('Cookie', session).field('client', 'afrik-fest').field('category', 'social');
       // A script dressed up as a photo is refused, and nothing is kept.

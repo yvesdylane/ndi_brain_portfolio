@@ -7,7 +7,7 @@ import { icon, logo, THEME_SCRIPT } from '../../site/layout.js';
  * light/dark theme (site.css), the admin layout on top (admin.css), and the
  * admin's small script (admin.js). Never indexed.
  */
-export function adminDoc(title: string, body: SafeHtml, o: { bodyClass?: string } = {}): string {
+export function adminDoc(title: string, body: SafeHtml, o: { bodyClass?: string; poll?: boolean } = {}): string {
   return (
     '<!doctype html>\n' +
     html`<html lang="en" data-theme="light">
@@ -24,7 +24,7 @@ ${raw(`<script>${THEME_SCRIPT}</script>`)}
 <link rel="stylesheet" href="${asset('/css/admin.css')}">
 <script src="${asset('/js/admin.js')}" defer></script>
 </head>
-<body class="admin ${o.bodyClass ?? ''}">${body}</body>
+<body class="admin ${o.bodyClass ?? ''}" ${o.poll ? raw('data-poll="/admin/images/status"') : ''}>${body}</body>
 </html>`.value
   );
 }

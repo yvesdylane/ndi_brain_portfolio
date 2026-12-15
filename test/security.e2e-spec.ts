@@ -90,6 +90,8 @@ describe('Security (e2e)', () => {
       ['get', '/admin/images/new'],
       ['get', '/admin/clients'],
       ['get', '/admin/clients/new'],
+      ['get', '/admin/images/status'],
+      ['get', '/admin/images/cicfest/x'],
       ['post', '/admin/password'],
       ['post', '/admin/clients'],
       ['post', '/admin/clients/afrik-fest/delete'],
