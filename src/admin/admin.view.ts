@@ -1,7 +1,6 @@
 import { asset } from '../site/assets.js';
 import { html, raw, type SafeHtml } from '../site/html.js';
 import { CATEGORIES, MAX_UPLOAD_MB, type StoredImage } from './content.service.js';
-import { MAX_PASSWORD, MIN_PASSWORD } from './admin.config.js';
 
 /** Messages shown after an action, by code (never text from the URL). */
 export const MESSAGES: Record<string, [ok: boolean, text: string]> = {
@@ -43,46 +42,18 @@ const message = (code?: string, error?: string) => {
   return m ? html`<p class="msg ${m[0] ? 'ok' : 'bad'}" role="status">${m[1]}</p>` : '';
 };
 
-export function renderLogin(email: string, error?: string): string {
-  return page(
-    'Sign in',
-    html`<main class="wrap"><div class="card narrow">
-  <h1>Admin sign-in</h1>
-  <p class="muted">NDI BRAIN WEBJE · dashboard</p>
-  ${message(undefined, error)}
-  <form method="post" action="/admin/login">
-    <label>Email<input type="email" name="email" value="${email}" required autocomplete="username" ${email ? '' : raw('autofocus')}></label>
-    <label>Password<input type="password" name="password" required autocomplete="current-password" ${email ? raw('autofocus') : ''}></label>
-    <button type="submit">Sign in</button>
-  </form>
-</div></main>`,
-  );
-}
-
-const PASSWORD_ERRORS: Record<string, string> = {
-  current: 'The current password is not right.',
-  short: `The new password needs at least ${MIN_PASSWORD} characters.`,
-  long: `The new password can have at most ${MAX_PASSWORD} characters.`,
-  mismatch: 'The two new passwords are not the same.',
-  weak: 'Choose a password other than the default or the current one.',
-};
+export { renderLogin } from './views/auth.view.js';
+import { passwordForm, PASSWORD_ERRORS, renderChoosePassword } from './views/auth.view.js';
 
 export function renderPassword(email: string, mustChange: boolean, error?: string): string {
+  if (mustChange) return renderChoosePassword(email, error);
   return page(
     'Change password',
     html`<main class="wrap"><div class="card narrow">
-  <h1>${mustChange ? 'Choose your password' : 'Change password'}</h1>
+  <h1>Change password</h1>
   <p class="muted">${email}</p>
-  ${mustChange ? html`<p class="msg bad">You are still on the default password, which anyone who reads the code can see. Choose your own before using the dashboard.</p>` : ''}
   ${message(undefined, error ? PASSWORD_ERRORS[error] : undefined)}
-  <form method="post" action="/admin/password">
-    <input type="hidden" name="email" value="${email}" autocomplete="username">
-    <label>Current password<input type="password" name="current" required autocomplete="current-password"></label>
-    <label>New password <small>at least ${MIN_PASSWORD} characters</small><input type="password" name="next" required minlength="${MIN_PASSWORD}" autocomplete="new-password"></label>
-    <label>New password again<input type="password" name="confirm" required minlength="${MIN_PASSWORD}" autocomplete="new-password"></label>
-    <button type="submit">Save password</button>
-    ${mustChange ? '' : html` <a class="btn ghost" href="/admin">Cancel</a>`}
-  </form>
+  ${passwordForm(email, false)}
 </div></main>`,
   );
 }

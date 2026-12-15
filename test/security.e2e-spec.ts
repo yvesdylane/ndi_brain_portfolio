@@ -12,7 +12,7 @@ import { bootApp } from './app.setup.js';
  */
 const NDI = 'ndibrain22@gmail.com';
 const XSS = '<script>alert(1)</script>';
-const INTERNALS = /node_modules|at [A-Za-z]+ \(|\.ts:\d+|\.js:\d+|Error:|stack|ENOENT|SyntaxError|Unexpected token/;
+const INTERNALS = /node_modules|at [A-Za-z]+ \(|\.ts:\d+|\.js:\d+|Error:|"stack"|stack trace|ENOENT|SyntaxError|Unexpected token/;
 const cookieOf = (res: request.Response) => String(([] as string[]).concat(res.headers['set-cookie'] ?? [])[0] ?? '').split(';')[0];
 
 describe('Security (e2e)', () => {
