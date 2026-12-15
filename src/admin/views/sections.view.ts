@@ -1,20 +1,12 @@
-import { html, raw, type SafeHtml } from '../../site/html.js';
-import { type StoredImage } from '../content.service.js';
+import { html, raw } from '../../site/html.js';
+import type { ClientInfo, StoredImage } from '../content.service.js';
 import { PASSWORD_ERRORS, passwordForm } from './auth.view.js';
 import { notice } from './base.js';
 import { plus, shell, statusPill } from './shell.js';
 
-export interface ClientRow {
-  client: string;
-  name: string;
-  project?: string;
-  images: number;
-  added: boolean;
-}
-
 export interface AdminData {
   email: string;
-  clients: ClientRow[];
+  clients: ClientInfo[];
   images: StoredImage[];
   /** Images on the site, from the code and the dashboard. */
   total: number;
@@ -56,41 +48,6 @@ export function renderOverview(d: AdminData): string {
       ? html`<ul class="a-recent">${recent.map((i) => html`<li><a href="/admin/images#img-${i.client}-${i.slug}">${thumb(i)}<span class="a-recent-t">${i.en}</span>${statusPill(i.status)}</a></li>`)}</ul>`
       : html`<p class="a-empty">Nothing added from the dashboard yet. The work already on the site is managed in the code. <a class="a-link" href="/admin/images/new">Add the first images ${raw('→')}</a></p>`}
   </section>`,
-  );
-}
-
-const fld = (label: string, input: SafeHtml, hint?: string) => html`<div class="fld"><label>${label}${hint ? html` <span class="opt">— ${hint}</span>` : ''}</label>${input}</div>`;
-
-/** Every client. */
-export function renderClients(d: AdminData): string {
-  return shell(
-    { section: 'clients', email: d.email, title: 'Clients', kicker: `${d.clients.length} clients`, done: d.done, error: d.error, actions: html`<a class="btn p" href="/admin/clients/new">${plus} Add client</a>` },
-    html`<div class="a-panel table-scroll"><table class="a-table">
-      <thead><tr><th>Client</th><th>Images</th><th>Project page</th><th></th></tr></thead>
-      <tbody>${d.clients.map(
-        (c) => html`<tr><td>${c.name}</td><td>${c.images}</td><td>${c.project ? html`<a class="a-link" href="/work/${c.project}" target="_blank" rel="noopener">/work/${c.project}</a>` : html`<span class="muted">—</span>`}</td>
-        <td>${c.added && c.images === 0 ? html`<form method="post" action="/admin/clients/${c.client}/delete"><button class="a-danger" type="submit">Remove</button></form>` : ''}</td></tr>`,
-      )}</tbody>
-    </table></div>`,
-  );
-}
-
-/** The add-client form. */
-export function renderClientForm(d: AdminData): string {
-  const f = d.form ?? {};
-  return shell(
-    { section: 'clients', email: d.email, title: 'Add client', kicker: 'Clients', done: d.done, error: d.error, actions: html`<a class="btn s" href="/admin/clients">Cancel</a>` },
-    html`<form class="a-panel a-form" method="post" action="/admin/clients">
-    <div class="a-grid two">
-      ${fld('Name', html`<input name="name" required maxlength="80" value="${f.name ?? ''}" placeholder="e.g. Afrik Fest">`)}
-      ${fld('Year', html`<input name="year" maxlength="11" value="${f.year ?? ''}" placeholder="2026">`, 'optional')}
-      ${fld('What the work is (English)', html`<input name="focusEn" maxlength="120" value="${f.focusEn ?? ''}" placeholder="Event Branding & Visual Campaign">`, 'shown under the name')}
-      ${fld('What the work is (French)', html`<input name="focusFr" maxlength="120" value="${f.focusFr ?? ''}" placeholder="Identité d’événement & campagne visuelle">`)}
-      ${fld('Short description (English)', html`<textarea name="blurbEn" rows="4" maxlength="300">${f.blurbEn ?? ''}</textarea>`)}
-      ${fld('Short description (French)', html`<textarea name="blurbFr" rows="4" maxlength="300">${f.blurbFr ?? ''}</textarea>`)}
-    </div>
-    <div class="btn-row"><button class="btn p lg" type="submit">Add client</button></div>
-  </form>`,
   );
 }
 

@@ -208,4 +208,44 @@
       xhr.send(new FormData(upload));
     });
   }
+
+  // Upload: the moment field only for photos of a client with an event, and only its moments.
+  var momentField = document.querySelector('[data-moment-field]');
+  if (momentField) {
+    var clientSel = document.getElementById('f-client');
+    var catSel = document.getElementById('f-cat');
+    var momentSel = document.getElementById('f-moment');
+    var updateMoment = function () {
+      var group = null;
+      momentSel.querySelectorAll('optgroup').forEach(function (g) {
+        var mine = g.getAttribute('data-client') === clientSel.value;
+        g.hidden = !mine; g.disabled = !mine;
+        if (mine) group = g;
+      });
+      var show = !!group && catSel.value === 'photo';
+      momentField.hidden = !show;
+      if (!show) momentSel.value = '';
+      else if (momentSel.selectedOptions[0] && momentSel.selectedOptions[0].parentNode !== group) momentSel.value = '';
+    };
+    clientSel.addEventListener('change', updateMoment);
+    catSel.addEventListener('change', updateMoment);
+    updateMoment();
+  }
+
+  // Add client: the preview card follows what is typed.
+  var clientForm = document.querySelector('[data-client-form]');
+  if (clientForm) {
+    var pv = function (sel) { return document.querySelector(sel); };
+    var val = function (name) { return clientForm.elements[name].value.trim(); };
+    var refresh = function () {
+      var name = val('name');
+      pv('[data-pv-name]').textContent = name || 'Client name';
+      pv('[data-pv-initial]').textContent = (name || 'A').charAt(0);
+      pv('[data-pv-year]').textContent = val('year');
+      pv('[data-pv-focus]').textContent = val('focusEn') || 'Graphic Design';
+      pv('[data-pv-blurb]').textContent = val('blurbEn') || (name ? 'Design work for ' + name + '.' : 'Design work for the client.');
+    };
+    clientForm.addEventListener('input', refresh);
+    refresh();
+  }
 })();

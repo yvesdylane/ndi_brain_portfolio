@@ -146,7 +146,7 @@ describe('Admin dashboard (e2e)', () => {
 
   describe('dashboard page', () => {
     it('adds a client, which gets its own project page', async () => {
-      await request(server()).post('/admin/clients').set('Cookie', session).type('form').send({ name: 'Afrik Fest', year: '2026', focusEn: 'Event Branding', focusFr: 'Identité d’événement', blurbEn: 'Branding for a festival.', blurbFr: 'Identité d’un festival.' }).expect(303);
+      await request(server()).post('/admin/clients').set('Cookie', session).type('form').send({ name: 'Afrik Fest', year: '2026', focusEn: 'Event Branding', focusFr: 'Identité d’événement', blurbEn: 'Branding for a festival.', blurbFr: 'Identité d’un festival.' }).expect(303).expect('Location', '/admin/clients/afrik-fest?done=client');
       const page = await request(server()).get('/work/afrik-fest?lang=en').expect(200);
       expect(page.text).toContain('Afrik Fest');
       const dup = await request(server()).post('/admin/clients').set('Cookie', session).type('form').send({ name: 'Afrik Fest' }).expect(400);
@@ -248,6 +248,37 @@ describe('Admin dashboard (e2e)', () => {
       } finally {
         await again.close();
       }
+    });
+
+    it('lists every client, events included, each with its own page', async () => {
+      const list = await request(server()).get('/admin/clients').set('Cookie', session).expect(200);
+      expect(list.text).toContain('href="/admin/clients/yibs-isest"');
+      expect(list.text).toContain('YIBS &amp; ISEST');
+      const page = await request(server()).get('/admin/clients/yibs-isest').set('Cookie', session).expect(200);
+      expect(page.text).toContain('<h1 class="a-title">YIBS &amp; ISEST</h1>');
+      expect(page.text).toContain('href="/photography/yibs-isest-matriculation"');
+      expect(page.text).toContain('Morning Mass · Ceremony · Evening Soirée');
+      expect(page.text).toContain('href="/admin/images/new?client=yibs-isest"');
+      const form = await request(server()).get('/admin/images/new?client=yibs-isest').set('Cookie', session).expect(200);
+      expect(form.text).toContain('<option value="yibs-isest" selected>YIBS &amp; ISEST — YIBS &amp; ISEST Matriculation</option>');
+      await request(server()).get('/admin/clients/nobody').set('Cookie', session).expect(404);
+    });
+
+    it('puts event photos in the chosen moment, replacing the placeholders', async () => {
+      const before = await request(server()).get('/photography/yibs-isest-matriculation?lang=en').expect(200);
+      expect(before.text).toContain('Evening Soirée · 5');
+      await request(server()).post('/admin/images').set('Cookie', session).field('client', 'yibs-isest').field('category', 'photo').field('moment', 'soiree').field('en', 'First dance').attach('files', await png(1600, 1067, '#334455'), 'soiree.jpg').expect(303);
+      await app.get(ContentService).idle();
+      const after = await request(server()).get('/photography/yibs-isest-matriculation?lang=en').expect(200);
+      expect(after.text).toContain('Evening Soirée · 1');
+      expect(after.text).toContain('Morning Mass · 0');
+      expect(after.text).toContain('/img/uploads/yibs-isest/first-dance-');
+      // A moment from another event is ignored (first moment instead).
+      await request(server()).post('/admin/images').set('Cookie', session).field('client', 'yibs-isest').field('category', 'photo').field('moment', 'programme').field('en', 'Morning procession').attach('files', await png(1600, 1067, '#556677'), 'mass.jpg').expect(303);
+      await app.get(ContentService).idle();
+      const again = await request(server()).get('/photography/yibs-isest-matriculation?lang=en').expect(200);
+      expect(again.text).toContain('Morning Mass · 1');
+      for (const slug of ['first-dance', 'morning-procession']) await request(server()).post(`/admin/images/yibs-isest/${slug}/delete`).set('Cookie', session).expect(303);
     });
 
     it('removes an empty client added from the dashboard, and only those', async () => {

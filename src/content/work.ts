@@ -211,6 +211,14 @@ export const WORK: ClientWork[] = [
     ],
   },
   {
+    // Photos come from the dashboard; until then the event page shows placeholders.
+    client: 'yibs-isest',
+    name: 'YIBS & ISEST',
+    year: '2025',
+    photos: { by: { en: 'the YIBS & ISEST Matriculation, Yaoundé', fr: 'la rentrée solennelle de YIBS & ISEST, Yaoundé' } },
+    lines: [],
+  },
+  {
     client: 'yaje-academy',
     name: 'YAJE Academy',
     year: '',

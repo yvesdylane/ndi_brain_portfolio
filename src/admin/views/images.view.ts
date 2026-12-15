@@ -25,7 +25,7 @@ const placeholder = (i: LibraryItem) =>
   html`<div class="a-ph ${i.status}"><span>${i.status === 'failed' ? 'Could not be prepared' : 'Preparing…'}</span></div>`;
 
 /** One tile in the grid; carries what the quick viewer needs. */
-function tile(i: LibraryItem): SafeHtml {
+export function tile(i: LibraryItem): SafeHtml {
   const data = i.image
     ? html`${viewerData(i.image)} data-title="${i.en}" data-fr="${i.fr !== i.en ? i.fr : ''}" data-meta="${i.clientName} · ${catLabel(i.category)}${i.year ? ` · ${i.year}` : ''}" data-site="${i.siteUrl ?? ''}" data-detail="${detailHref(i)}"`
     : '';
@@ -35,6 +35,18 @@ function tile(i: LibraryItem): SafeHtml {
     <div class="a-tile-meta"><span class="a-tile-t">${i.en}</span><span class="a-tile-s">${i.clientName} · ${catLabel(i.category)}</span>${i.status !== 'ready' ? statusPill(i.status) : ''}</div>
   </a></li>`;
 }
+
+/** The large preview over the page (admin.js opens it from [data-preview] tiles). */
+export const viewerDialog = html`<dialog class="a-viewer" data-viewer aria-label="Image preview">
+    <div class="a-viewer-stage" data-viewer-stage></div>
+    <div class="a-viewer-bar">
+      <div><p class="lbl" data-viewer-meta></p><p class="a-viewer-t" data-viewer-title></p><p class="a-viewer-fr" data-viewer-fr></p></div>
+      <div class="btn-row"><a class="btn s sm" data-viewer-site target="_blank" rel="noopener">See it on the site ${icon.arrow(14)}</a><a class="btn p sm" data-viewer-detail>Details</a></div>
+    </div>
+    <button class="icon-btn a-viewer-close" type="button" data-viewer-close aria-label="Close">${icon.close}</button>
+    <button class="icon-btn a-viewer-prev" type="button" data-viewer-prev aria-label="Previous">${icon.left}</button>
+    <button class="icon-btn a-viewer-next" type="button" data-viewer-next aria-label="Next">${icon.right}</button>
+  </dialog>`;
 
 /** The library: every image on the site, filterable, with a quick large preview. */
 export function renderImages(d: AdminData, items: LibraryItem[], f: ImageFilters): string {
@@ -62,16 +74,7 @@ export function renderImages(d: AdminData, items: LibraryItem[], f: ImageFilters
   ${shown.length
     ? html`<ul class="a-masonry">${shown.map(tile)}</ul>`
     : html`<div class="a-panel"><p class="a-empty">No image matches. <a class="a-link" href="/admin/images">Show all</a></p></div>`}
-  <dialog class="a-viewer" data-viewer aria-label="Image preview">
-    <div class="a-viewer-stage" data-viewer-stage></div>
-    <div class="a-viewer-bar">
-      <div><p class="lbl" data-viewer-meta></p><p class="a-viewer-t" data-viewer-title></p><p class="a-viewer-fr" data-viewer-fr></p></div>
-      <div class="btn-row"><a class="btn s sm" data-viewer-site target="_blank" rel="noopener">See it on the site ${icon.arrow(14)}</a><a class="btn p sm" data-viewer-detail>Details</a></div>
-    </div>
-    <button class="icon-btn a-viewer-close" type="button" data-viewer-close aria-label="Close">${icon.close}</button>
-    <button class="icon-btn a-viewer-prev" type="button" data-viewer-prev aria-label="Previous">${icon.left}</button>
-    <button class="icon-btn a-viewer-next" type="button" data-viewer-next aria-label="Next">${icon.right}</button>
-  </dialog>`,
+  ${viewerDialog}`,
   );
 }
 
@@ -125,6 +128,7 @@ const fld = (label: string, input: SafeHtml, hint?: string, id?: string) =>
 /** The upload form: drop or choose files, see them before sending, then the details. */
 export function renderImageForm(d: AdminData): string {
   const f = d.form ?? {};
+  const events = d.clients.filter((c) => c.event);
   return shell(
     { section: 'images', email: d.email, title: 'Add images', kicker: 'Images', done: d.done, error: d.error, actions: html`<a class="btn s" href="/admin/images">Cancel</a>` },
     html`<form class="a-upload" method="post" action="/admin/images" enctype="multipart/form-data" data-upload>
@@ -141,10 +145,20 @@ export function renderImageForm(d: AdminData): string {
     <section class="a-panel">
       <h2 class="a-h2">2 · Details</h2>
       <div class="a-grid">
-        ${fld('Client', html`<select id="f-client" name="client" required><option value="">Choose…</option>${d.clients.map((c) => html`<option value="${c.client}" ${f.client === c.client ? raw('selected') : ''}>${c.name}</option>`)}</select>`, undefined, 'f-client')}
+        ${fld('Client', html`<select id="f-client" name="client" required><option value="">Choose…</option>${d.clients.map((c) => html`<option value="${c.client}" ${f.client === c.client ? raw('selected') : ''}>${c.name}${c.event ? ` — ${c.event.title}` : ''}</option>`)}</select>`, undefined, 'f-client')}
         ${fld('Category', html`<select id="f-cat" name="category" required>${CATEGORIES.map((c) => html`<option value="${c}" ${(f.category ?? 'social') === c ? raw('selected') : ''}>${catLabel(c)}</option>`)}</select>`, undefined, 'f-cat')}
         ${fld('Year', html`<input id="f-year" name="year" inputmode="numeric" pattern="\\d{4}" maxlength="4" value="${f.year ?? ''}" placeholder="2026">`, 'optional', 'f-year')}
       </div>
+      ${events.length
+        ? html`<div class="a-grid" data-moment-field>${fld(
+            'Moment of the event',
+            html`<select id="f-moment" name="moment"><option value="">First moment</option>${events.map(
+              (c) => html`<optgroup label="${c.event!.title}" data-client="${c.client}">${c.event!.moments.map((m) => html`<option value="${m.key}" ${f.moment === m.key && f.client === c.client ? raw('selected') : ''}>${m.label}</option>`)}</optgroup>`,
+            )}</select>`,
+            'photos of an event only',
+            'f-moment',
+          )}</div>`
+        : ''}
       <div class="a-grid two">
         ${fld('Title (English)', html`<input id="f-en" name="en" maxlength="110" value="${f.en ?? ''}" placeholder="e.g. Festival poster">`, 'optional; numbered when several files', 'f-en')}
         ${fld('Title (French)', html`<input id="f-fr" name="fr" maxlength="110" value="${f.fr ?? ''}" placeholder="e.g. Affiche du festival">`, 'optional', 'f-fr')}

@@ -635,7 +635,7 @@ const PROJECT_OF_CLIENT: Record<string, string> = {
   'logo-projects': 'logo-projects',
   'yaje-academy': 'yaje-academy',
 };
-const EVENT_OF_CLIENT: Record<string, string> = { 'pink-gala': 'intellibra-pink-gala-2025', 'yaje-academy': 'yaje-academy-design-fellowship' };
+const EVENT_OF_CLIENT: Record<string, string> = { 'pink-gala': 'intellibra-pink-gala-2025', 'yaje-academy': 'yaje-academy-design-fellowship', 'yibs-isest': 'yibs-isest-matriculation' };
 
 /** The photography event a client's photos belong to, if any. */
 export const eventOfClient = (client: string) => EVENTS.find((e) => e.slug === EVENT_OF_CLIENT[client]);
@@ -681,8 +681,11 @@ export function removeClient(client: string): void {
   if (p >= 0) PROJECTS.splice(p, 1);
 }
 
-/** A ready image added to a client: its project gallery, Every piece (designs) or its photography event (photos). */
-export function addWorkLine(client: string, line: WorkLine): void {
+/**
+ * A ready image added to a client: its project gallery, Every piece (designs)
+ * or its photography event (photos), in the given moment of the event.
+ */
+export function addWorkLine(client: string, line: WorkLine, moment?: string): void {
   const work = clientOf(client);
   if (!work.lines.some((l) => l[0] === line[0])) work.lines.push(line);
   const media = workMedia(work, line, work.lines.length);
@@ -694,7 +697,13 @@ export function addWorkLine(client: string, line: WorkLine): void {
   }
   if (line[3] === 'photo') {
     const event = EVENTS.find((e) => e.slug === EVENT_OF_CLIENT[client]);
-    if (event && !event.photos.some((m) => m.img === media.img)) event.photos.unshift({ ...media, moment: event.moments[0].key });
+    if (event && !event.photos.some((m) => m.img === media.img)) {
+      // The first real photo replaces the placeholder boxes and becomes the cover.
+      event.photos = event.photos.filter((m) => m.img || m.image);
+      const key = event.moments.some((x) => x.key === moment) ? moment! : event.moments[0].key;
+      event.photos.unshift({ ...media, moment: key });
+      if (!event.cover.img && !event.cover.image) event.cover = { ...media, ratio: 21 / 9 };
+    }
   } else if (!PIECES.some((x) => x.img === media.img)) {
     PIECES.unshift({ ...media, slug: `${work.client}-${line[0]}`, title: { en: `${work.name} — ${line[1]}`, fr: `${work.name} — ${line[2]}` }, category: line[3] as CategoryKey, client: work.name, year: line[4] ?? work.year });
   }
@@ -709,7 +718,10 @@ export function removeWorkLine(client: string, slug: string): void {
     project.gallery = project.gallery.filter((m) => m.img !== id);
     if (project.cover.img === id) project.cover = project.gallery[0] ? { ...project.gallery[0], ratio: 16 / 10 } : { ratio: 16 / 10, tone: tone(0) };
   }
-  for (const e of EVENTS) e.photos = e.photos.filter((m) => m.img !== id);
+  for (const e of EVENTS) {
+    e.photos = e.photos.filter((m) => m.img !== id);
+    if (e.cover.img === id) e.cover = e.photos[0] ? { ...e.photos[0], ratio: 21 / 9 } : { ratio: 21 / 9, tone: tone(0) };
+  }
   const at = PIECES.findIndex((x) => x.img === id);
   if (at >= 0) PIECES.splice(at, 1);
 }

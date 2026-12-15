@@ -6,7 +6,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { LIMITS } from '../site/rate-limit.js';
 import { AdminGuard, type AdminRequest } from './admin.guard.js';
-import { type AdminData, type ImageFilters, renderClientForm, renderClients, renderImage, renderImageForm, renderImages, renderOverview } from './admin.view.js';
+import { type AdminData, type ImageFilters, renderClient, renderClientForm, renderClients, renderImage, renderImageForm, renderImages, renderOverview } from './admin.view.js';
 import { WORK } from '../content/work.js';
 import { allImages } from '../content/images.js';
 import { CATEGORIES, ContentService, MAX_UPLOAD_MB } from './content.service.js';
@@ -88,10 +88,17 @@ export class DashboardController {
     this.send(res, 200, renderClientForm(this.data(req)));
   }
 
+  @Get('clients/:client')
+  client(@Req() req: AdminRequest, @Res() res: Response, @Param('client') client: string, @Query('done') done?: string) {
+    const c = this.content.clients().find((x) => x.client === client);
+    if (!c) throw new NotFoundException();
+    this.send(res, 200, renderClient(this.data(req, { done: line(done) }), c, this.content.library().filter((i) => i.client === client)));
+  }
+
   @Post('images')
   @UseInterceptors(FilesInterceptor('files', 30, { dest: tmpdir(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 } }))
   async upload(@Req() req: AdminRequest, @Res() res: Response, @Body() body: Form = {}, @UploadedFiles() files: UploadedFile[] = []) {
-    const meta = { en: line(body.en), fr: line(body.fr), category: line(body.category), year: line(body.year) };
+    const meta = { en: line(body.en), fr: line(body.fr), category: line(body.category), year: line(body.year), moment: line(body.moment) };
     const r = await this.content.addImages(line(body.client), files, meta, req.admin!.email);
     if (r.errors.length) return this.send(res, r.added ? 200 : 400, renderImageForm(this.data(req, { done: r.added ? 'uploaded' : undefined, error: r.errors.join(' '), form: { ...meta, client: line(body.client) } })));
     res.redirect(303, '/admin/images?done=uploaded');
@@ -109,7 +116,7 @@ export class DashboardController {
     const input = { name: line(body.name), year: line(body.year), focusEn: line(body.focusEn), focusFr: line(body.focusFr), blurbEn: lines(body.blurbEn), blurbFr: lines(body.blurbFr) };
     const r = this.content.addClient(input, req.admin!.email);
     if (!r.ok) return this.send(res, 400, renderClientForm(this.data(req, { error: r.error, form: input })));
-    res.redirect(303, `/admin/clients?done=client`);
+    res.redirect(303, `/admin/clients/${r.client}?done=client`);
   }
 
   @Post('clients/:client/delete')

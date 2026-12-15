@@ -17,6 +17,8 @@ export interface StoredImage {
   fr: string;
   category: WorkCategory;
   year: string;
+  /** For a photo of a client with an event: which part of the event (e.g. 'ceremony'). */
+  moment?: string;
   /** File name of the original in DATA_DIR/originals/<client>/ */
   original: string;
   status: ImageStatus;
@@ -24,6 +26,23 @@ export interface StoredImage {
   addedBy: string;
   addedAt: string;
   image?: ManagedImage;
+}
+
+/** A client as the dashboard shows it. */
+export interface ClientInfo {
+  client: string;
+  name: string;
+  year: string;
+  /** Its page on /work, if it has one. */
+  project?: string;
+  /** What the work is, in English. */
+  focus?: string;
+  /** Its photography event, if its photos have one. */
+  event?: { slug: string; title: string; moments: { key: string; label: string }[] };
+  cover?: ManagedImage;
+  images: number;
+  /** Added from the dashboard (can be removed there while it has no images). */
+  added: boolean;
 }
 
 /** One image as the dashboard shows it, wherever it came from. */
@@ -115,14 +134,25 @@ export class ContentService implements OnModuleInit {
     renameSync(tmp, this.file);
   }
 
-  clients(): { client: string; name: string; project?: string; images: number; added: boolean }[] {
-    return WORK.map((w) => ({
-      client: w.client,
-      name: w.name,
-      project: projectOfClient(w.client)?.slug,
-      images: w.lines.length + this.store.images.filter((i) => i.client === w.client && i.status !== 'ready').length,
-      added: this.store.clients.some((c) => c.client === w.client),
-    }));
+  clients(): ClientInfo[] {
+    return WORK.map((w) => {
+      const project = projectOfClient(w.client);
+      const event = eventOfClient(w.client);
+      const stored = this.store.clients.find((c) => c.client === w.client);
+      const firstImage = w.lines.find((l) => hasImage(`${w.client}/${l[0]}`));
+      const cover = project?.cover.img ?? event?.cover.img ?? (firstImage ? `${w.client}/${firstImage[0]}` : undefined);
+      return {
+        client: w.client,
+        name: w.name,
+        year: w.year,
+        project: project?.slug,
+        focus: stored?.focus.en ?? project?.disciplines.en,
+        event: event ? { slug: event.slug, title: event.title.en, moments: event.moments.map((m) => ({ key: m.key, label: m.label.en })) } : undefined,
+        cover: cover && hasImage(cover) ? image(cover) : undefined,
+        images: w.lines.length + this.store.images.filter((i) => i.client === w.client && i.status !== 'ready').length,
+        added: !!stored,
+      };
+    });
   }
 
   /**
@@ -220,7 +250,7 @@ export class ContentService implements OnModuleInit {
   async addImages(
     client: string,
     files: { originalname: string; mimetype: string; path?: string; buffer?: Buffer; size: number }[],
-    meta: { en: string; fr: string; category: string; year: string },
+    meta: { en: string; fr: string; category: string; year: string; moment?: string },
     by: string,
   ): Promise<{ added: number; errors: string[] }> {
     const errors: string[] = [];
@@ -253,6 +283,8 @@ export class ContentService implements OnModuleInit {
       if (f.buffer) writeFileSync(dest, f.buffer);
       else if (f.path) move(f.path, dest);
       const img: StoredImage = { client, slug, en: titleEn.slice(0, 120), fr: titleFr.slice(0, 120), category: meta.category as WorkCategory, year: meta.year.trim(), original, status: 'processing', addedBy: by, addedAt: new Date().toISOString() };
+      const event = meta.category === 'photo' ? eventOfClient(client) : undefined;
+      if (event && event.moments.some((m) => m.key === meta.moment)) img.moment = meta.moment;
       this.store.images.push(img);
       this.enqueue(img);
       added++;
@@ -306,7 +338,7 @@ export class ContentService implements OnModuleInit {
     if (!img.image) return;
     registerImage(img.image);
     const line: WorkLine = img.year ? [img.slug, img.en, img.fr, img.category, img.year] : [img.slug, img.en, img.fr, img.category];
-    addWorkLine(img.client, line);
+    addWorkLine(img.client, line, img.moment);
   }
 }
 

@@ -30,7 +30,8 @@ describe('work catalogue', () => {
 
   it('gives every client project a real cover and its full set, before the projects still waiting for images', () => {
     const withImages = PROJECTS.filter((p) => p.cover.img);
-    expect(withImages.map((p) => p.slug)).toHaveLength(WORK.length);
+    // Clients without images yet (an event whose photos come from the dashboard) have no project.
+    expect(withImages.map((p) => p.slug)).toHaveLength(WORK.filter((w) => w.lines.length).length);
     expect(PROJECTS.slice(0, withImages.length)).toEqual(withImages);
     expect(PROJECTS.slice(withImages.length).map((p) => p.slug)).toEqual(['ict4africa', 'b-graphfix', 'other-creative-projects']);
     for (const p of withImages) {
