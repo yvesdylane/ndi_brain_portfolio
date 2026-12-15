@@ -1,7 +1,9 @@
 import { tmpdir } from 'node:os';
 import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UploadedFiles, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { LIMITS } from '../site/rate-limit.js';
 import { AdminGuard, type AdminRequest } from './admin.guard.js';
 import { renderDashboard } from './admin.view.js';
 import { ContentService, MAX_UPLOAD_MB } from './content.service.js';
@@ -20,6 +22,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 /** The dashboard: add images and clients. Signed-in admins only (404 for anyone else). */
 @Controller('admin')
 @UseGuards(AdminGuard)
+@Throttle({ default: LIMITS.admin })
 @UseFilters(MustChangePasswordFilter)
 export class DashboardController {
   constructor(private readonly content: ContentService) {}

@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { LIMITS } from '../site/rate-limit.js';
 import { AdminGuard, AllowDefaultPassword, type AdminRequest } from './admin.guard.js';
 import { renderPassword } from './admin.view.js';
 import { AdminsService } from './admins.service.js';
@@ -10,6 +12,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 /** Change password; required on first sign-in, while still on the default password. */
 @Controller('admin/password')
 @UseGuards(AdminGuard)
+@Throttle({ default: LIMITS.admin })
 @AllowDefaultPassword()
 export class PasswordController {
   constructor(private readonly admins: AdminsService) {}

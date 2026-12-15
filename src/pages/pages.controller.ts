@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Header, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { LIMITS } from '../site/rate-limit.js';
 import type { Request, Response } from 'express';
 import { pickLang, type Lang } from '../site/i18n.js';
 import { renderHome } from './home.view.js';
@@ -90,6 +92,7 @@ export class PagesController {
    * form with the visitor's input and the errors.
    */
   @Post('work-with-me')
+  @Throttle({ default: LIMITS.enquiry })
   async enquire(@Req() req: Request, @Res() res: Response, @Body() body: EnquiryInput): Promise<void> {
     const result = validateEnquiry(body ?? {});
     if (!result.ok) {

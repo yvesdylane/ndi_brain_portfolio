@@ -1,5 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
+import { LIMITS } from '../site/rate-limit.js';
 import { sameOrigin } from './admin.guard.js';
 import { renderLogin } from './admin.view.js';
 import { AdminsService } from './admins.service.js';
@@ -19,6 +21,7 @@ export class LoginController {
   constructor(private readonly admins: AdminsService) {}
 
   @Post('login')
+  @Throttle({ default: LIMITS.signIn })
   async login(@Req() req: Request, @Res() res: Response, @Body() body: Record<string, unknown>) {
     if (!sameOrigin(req)) throw new ForbiddenException();
     const email = str(body.email).trim().toLowerCase().slice(0, 200);

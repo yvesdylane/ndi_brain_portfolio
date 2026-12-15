@@ -12,8 +12,9 @@ import { configureApp } from '../src/app.configure.js';
  * in-memory mailbox, and enquiries and dashboard content to a temporary
  * folder, never anywhere real.
  */
-export async function bootApp(mailbox = new InMemoryMailTransport(), dataDir = mkdtempSync(join(tmpdir(), 'nbw-data-'))): Promise<NestExpressApplication> {
+export async function bootApp(mailbox = new InMemoryMailTransport(), dataDir = mkdtempSync(join(tmpdir(), 'nbw-data-')), rateLimits = false): Promise<NestExpressApplication> {
   process.env.DATA_DIR = dataDir;
+  process.env.RATE_LIMITS = rateLimits ? 'on' : 'off';
   process.env.ENQUIRIES_FILE = join(dataDir, 'enquiries.jsonl');
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(MailTransport).useValue(mailbox).compile();
   const app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ logger: false }));
